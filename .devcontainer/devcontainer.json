@@ -1,7 +1,10 @@
 {
-  "name": "Daileon Copiloto Dev Environment",
   "image": "mcr.microsoft.com/devcontainers/java:21",
   "features": {
+    "ghcr.io/devcontainers/features/java:1": {
+      "version": "none",
+      "installMaven": true
+    },
     "ghcr.io/devcontainers/features/node:1": {},
     "ghcr.io/devcontainers/features/mysql:1": {}
   },
@@ -10,5 +13,5 @@
     "5173",
     "3306"
   ],
-  "postCreateCommand": "java --version && node --version && mysql --version"
+  "postCreateCommand": "java --version && node --version && mysql --version && mvn -version"
 }
