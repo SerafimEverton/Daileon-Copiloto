@@ -24,12 +24,12 @@
 @echo off
 setlocal
 
-set WRAPPER_JAR="%~dp0.mvn\wrapper\maven-wrapper.jar"
-if not exist %WRAPPER_JAR% (
-    powershell -Command "&{"^
-		"\$webclient = new‑object System.Net.WebClient;"^
-		"\$webclient.DownloadFile('https://repo.maven.apache.org/maven2/org/apache/maven/wrapper/maven-wrapper/3.3.2/maven-wrapper‑3.3.2.jar', '%WRAPPER_JAR%');"^
-		"}"
+for %%i in ("%~dp0.") do set "MAVEN_PROJECTBASEDIR=%%~fi"
+set "WRAPPER_JAR=%MAVEN_PROJECTBASEDIR%\.mvn\wrapper\maven-wrapper.jar"
+if not exist "%WRAPPER_JAR%" (
+    powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference = 'Stop'; Invoke-WebRequest -Uri 'https://repo.maven.apache.org/maven2/org/apache/maven/wrapper/maven-wrapper/3.3.2/maven-wrapper-3.3.2.jar' -OutFile '%WRAPPER_JAR%'"
+    if errorlevel 1 exit /b 1
 )
 
-java -jar %WRAPPER_JAR% %*
+java -classpath "%WRAPPER_JAR%" "-Dmaven.multiModuleProjectDirectory=%MAVEN_PROJECTBASEDIR%" org.apache.maven.wrapper.MavenWrapperMain %*
+exit /b %ERRORLEVEL%
