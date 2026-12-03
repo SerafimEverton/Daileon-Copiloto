@@ -1,17 +1,18 @@
 {
-  "image": "mcr.microsoft.com/devcontainers/java:21",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "app",
+  "workspaceFolder": "/workspace",
   "features": {
     "ghcr.io/devcontainers/features/java:1": {
       "version": "none",
       "installMaven": true
     },
-    "ghcr.io/devcontainers/features/node:1": {},
-    "ghcr.io/devcontainers/features/mysql:1": {}
+    "ghcr.io/devcontainers/features/node:1": {}
   },
   "forwardPorts": [
-    "8080",
-    "5173",
-    "3306"
+    8080,
+    5173,
+    3306
   ],
-  "postCreateCommand": "java --version && node --version && mysql --version && mvn -version"
+  "postCreateCommand": "java --version && node --version && mvn -version"
 }

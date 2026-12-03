@@ -43,3 +43,15 @@ flowchart TB
     D --> I[(ChromaDB - Banco Vetorial RAG)]
     D --> J{LLM Principal Gemini Free}
     J --> K{Fallback Ollama Local}
+```
+
+## Executando o backend no Codespaces
+
+Crie o Codespace pela branch `main` e aguarde a configuração do Dev Container. O ambiente inicia um serviço MySQL junto ao container Java. No terminal do Codespace, execute:
+
+```bash
+cd daileon-backend
+./mvnw spring-boot:run
+```
+
+As credenciais e a URL locais de desenvolvimento são configuradas pelo Docker Compose em `.devcontainer/docker-compose.yml`.

@@ -1,0 +1,34 @@
+services:
+  app:
+    image: mcr.microsoft.com/devcontainers/java:21
+    volumes:
+      - ..:/workspace:cached
+    command: sleep infinity
+    environment:
+      SPRING_DATASOURCE_URL: "jdbc:mysql://mysql:3306/daileon_db?useSSL=false&serverTimezone=America/Sao_Paulo"
+      SPRING_DATASOURCE_USERNAME: daileon
+      SPRING_DATASOURCE_PASSWORD: daileon_dev
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: daileon_db
+      MYSQL_USER: daileon
+      MYSQL_PASSWORD: daileon_dev
+      MYSQL_ROOT_PASSWORD: root_dev
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  mysql-data:
