@@ -1,44 +1,69 @@
 package com.example.daileoncopiloto.entity;
 
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import java.time.LocalDateTime;
 
 @Entity
-@Data
-@Builder
-@NoArgsConstructor
-@AllArgsConstructor
+@Table(name = "task_contract")
 public class TaskContract {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    private String taskTitle;
+    @Column(length = 1000, nullable = false)
+    private String userRequest;
 
-    @Column(length = 4000)
-    private String inputData;
+    @Column(length = 1000, nullable = false)
+    private String agreedScope;
 
-    @Column(length = 4000)
-    private String scopeAllowed;
+    @Column(nullable = false)
+    private int maxCorrections = 2;
 
-    @Column(length = 4000)
-    private String scopeForbidden;
+    @Column(nullable = false)
+    private int currentCorrections = 0;
 
-    private String expectedOutputFormat;
+    @Column(nullable = false)
+    private String status;
 
-    private Integer maxRetries = 2;
+    @Column(length = 2000)
+    private String agentResult;
 
-    private Integer currentAttempt = 0;
+    private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
 
-    private String status; // PENDING, PROCESSING, APPROVAL_REQUIRED, DONE, FAILED
+    @PrePersist
+    protected void onCreate() {
+        createdAt = LocalDateTime.now();
+        updatedAt = LocalDateTime.now();
+    }
 
-    @Column(length = 4000)
-    private String result;
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = LocalDateTime.now();
+    }
 
-    @Column(length = 4000)
-    private String sourceReferences;
+    public Long getId() { return id; }
+    public void setId(Long id) { this.id = id; }
+
+    public String getUserRequest() { return userRequest; }
+    public void setUserRequest(String userRequest) { this.userRequest = userRequest; }
+
+    public String getAgreedScope() { return agreedScope; }
+    public void setAgreedScope(String agreedScope) { this.agreedScope = agreedScope; }
+
+    public int getMaxCorrections() { return maxCorrections; }
+    public void setMaxCorrections(int maxCorrections) { this.maxCorrections = maxCorrections; }
+
+    public int getCurrentCorrections() { return currentCorrections; }
+    public void setCurrentCorrections(int currentCorrections) { this.currentCorrections = currentCorrections; }
+
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
+
+    public String getAgentResult() { return agentResult; }
+    public void setAgentResult(String agentResult) { this.agentResult = agentResult; }
+
+    public LocalDateTime getCreatedAt() { return createdAt; }
+    public LocalDateTime getUpdatedAt() { return updatedAt; }
 }
