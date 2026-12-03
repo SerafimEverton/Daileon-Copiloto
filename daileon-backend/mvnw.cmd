@@ -24,6 +24,9 @@
 @echo off
 setlocal
 
+set "JAVA_EXE=java"
+if defined JAVA_HOME set "JAVA_EXE=%JAVA_HOME%\bin\java.exe"
+
 for %%i in ("%~dp0.") do set "MAVEN_PROJECTBASEDIR=%%~fi"
 set "WRAPPER_JAR=%MAVEN_PROJECTBASEDIR%\.mvn\wrapper\maven-wrapper.jar"
 if not exist "%WRAPPER_JAR%" (
@@ -31,5 +34,5 @@ if not exist "%WRAPPER_JAR%" (
     if errorlevel 1 exit /b 1
 )
 
-java -classpath "%WRAPPER_JAR%" "-Dmaven.multiModuleProjectDirectory=%MAVEN_PROJECTBASEDIR%" org.apache.maven.wrapper.MavenWrapperMain %*
+"%JAVA_EXE%" -classpath "%WRAPPER_JAR%" "-Dmaven.multiModuleProjectDirectory=%MAVEN_PROJECTBASEDIR%" org.apache.maven.wrapper.MavenWrapperMain %*
 exit /b %ERRORLEVEL%
