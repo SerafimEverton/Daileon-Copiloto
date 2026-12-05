@@ -55,3 +55,5 @@ cd daileon-backend
 ```
 
 As credenciais e a URL locais de desenvolvimento são configuradas pelo Docker Compose em `.devcontainer/docker-compose.yml`.
+
+Para usar o Gemini, crie `.env` na raiz do repositório com `GEMINI_API_KEY=sua-chave`. O Dev Container carrega essa variável para o backend; depois de criar ou alterar o arquivo, reconstrua/reabra o container e inicie o backend novamente.

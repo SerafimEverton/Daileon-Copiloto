@@ -4,6 +4,9 @@ services:
     volumes:
       - ..:/workspace:cached
     command: sleep infinity
+    env_file:
+      - path: ../.env
+        required: false
     environment:
       SPRING_DATASOURCE_URL: "jdbc:mysql://mysql:3306/daileon_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Sao_Paulo"
       SPRING_DATASOURCE_USERNAME: daileon
