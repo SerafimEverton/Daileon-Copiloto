@@ -25,8 +25,8 @@ public class TaskContractService {
         return repository.save(contract);
     }
 
-    public List<TaskContract> findAll(){
-        return repository.findAll();
+    public List<TaskContract> findAll() {
+        return repository.findAllByOrderByCreatedAtDesc();
     }
 
     public TaskContract findById(Long id){
