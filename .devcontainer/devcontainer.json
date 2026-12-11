@@ -14,5 +14,5 @@
     5173,
     3306
   ],
-  "postCreateCommand": "java --version && node --version && mvn -version"
+  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y postgresql-client && java --version && node --version && mvn -version && psql --version"
 }
