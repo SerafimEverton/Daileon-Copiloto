@@ -1,0 +1,90 @@
+package com.example.daileoncopiloto.service;
+
+import com.example.daileoncopiloto.dto.*;
+import com.example.daileoncopiloto.entity.*;
+import com.example.daileoncopiloto.repository.WorkOrderRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import java.util.List;
+
+@Service
+@Transactional
+public class WorkOrderService {
+    private final WorkOrderRepository workOrders;
+    private final EquipmentService equipmentService;
+
+    public WorkOrderService(WorkOrderRepository workOrders, EquipmentService equipmentService) {
+        this.workOrders = workOrders;
+        this.equipmentService = equipmentService;
+    }
+
+    public WorkOrderResponse create(WorkOrderCreateRequest request) {
+        Equipment equipment = equipmentService.findEquipment(request.equipmentId());
+        String title = request.title() == null || request.title().isBlank()
+                ? null : request.title().trim();
+        WorkOrder order = new WorkOrder(equipment, title, request.description().trim(),
+                request.priority() == null ? WorkOrderPriority.NORMAL : request.priority());
+        order.addEvent(new WorkOrderEvent(null, WorkOrderStatus.OPEN, "OS aberta"));
+        return toResponse(workOrders.save(order));
+    }
+
+    @Transactional(readOnly = true)
+    public List<WorkOrderResponse> list() {
+        return workOrders.findAllByOrderByCreatedAtDesc().stream().map(this::toResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public WorkOrderResponse get(Long id) { return toResponse(find(id)); }
+
+    public WorkOrderResponse changeStatus(Long id, WorkOrderStatus newStatus, String note) {
+        WorkOrder order = find(id);
+        WorkOrderStatus oldStatus = order.getStatus();
+        if (oldStatus == newStatus) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A OS já está nesse status.");
+        }
+        if (!isAllowed(oldStatus, newStatus)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Transição de status não permitida: " + oldStatus + " → " + newStatus + ".");
+        }
+        order.setStatus(newStatus);
+        order.addEvent(new WorkOrderEvent(oldStatus, newStatus,
+                note == null || note.isBlank() ? null : note.trim()));
+        return toResponse(workOrders.save(order));
+    }
+
+    public WorkOrderResponse addObservation(Long id, String note) {
+        if (note == null || note.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A observação não pode ficar vazia.");
+        }
+        WorkOrder order = find(id);
+        WorkOrderStatus currentStatus = order.getStatus();
+        order.addEvent(new WorkOrderEvent(currentStatus, currentStatus, note.trim()));
+        order.touch();
+        return toResponse(workOrders.save(order));
+    }
+
+    private boolean isAllowed(WorkOrderStatus from, WorkOrderStatus to) {
+        return switch (from) {
+            case OPEN -> to == WorkOrderStatus.IN_PROGRESS || to == WorkOrderStatus.CANCELLED;
+            case IN_PROGRESS -> to == WorkOrderStatus.WAITING_PARTS || to == WorkOrderStatus.COMPLETED || to == WorkOrderStatus.CANCELLED;
+            case WAITING_PARTS -> to == WorkOrderStatus.IN_PROGRESS || to == WorkOrderStatus.CANCELLED;
+            case COMPLETED, CANCELLED -> false;
+        };
+    }
+
+    private WorkOrder find(Long id) {
+        return workOrders.findById(id).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "Ordem de Serviço não encontrada."));
+    }
+
+    private WorkOrderResponse toResponse(WorkOrder w) {
+        List<WorkOrderEventResponse> events = w.getEvents().stream()
+                .map(e -> new WorkOrderEventResponse(e.getId(), e.getFromStatus(), e.getToStatus(), e.getNote(), e.getCreatedAt()))
+                .toList();
+        return new WorkOrderResponse(w.getId(), w.getTitle(), w.getEquipment().getId(), w.getEquipment().getAssetTag(),
+                w.getEquipment().getName(), w.getDescription(), w.getStatus(), w.getPriority(),
+                w.getCreatedAt(), w.getUpdatedAt(), events);
+    }
+}

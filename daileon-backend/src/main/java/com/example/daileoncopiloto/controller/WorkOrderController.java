@@ -1,0 +1,36 @@
+package com.example.daileoncopiloto.controller;
+
+import com.example.daileoncopiloto.dto.WorkOrderNoteRequest;
+import com.example.daileoncopiloto.dto.WorkOrderCreateRequest;
+import com.example.daileoncopiloto.dto.WorkOrderResponse;
+import com.example.daileoncopiloto.dto.WorkOrderStatusRequest;
+import com.example.daileoncopiloto.service.WorkOrderService;
+import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.*;
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/work-orders")
+public class WorkOrderController {
+    private final WorkOrderService service;
+    public WorkOrderController(WorkOrderService service) { this.service = service; }
+
+    @PostMapping
+    public WorkOrderResponse create(@Valid @RequestBody WorkOrderCreateRequest request) { return service.create(request); }
+
+    @GetMapping
+    public List<WorkOrderResponse> list() { return service.list(); }
+
+    @GetMapping("/{id}")
+    public WorkOrderResponse get(@PathVariable Long id) { return service.get(id); }
+
+    @PatchMapping("/{id}/status")
+    public WorkOrderResponse changeStatus(@PathVariable Long id, @Valid @RequestBody WorkOrderStatusRequest request) {
+        return service.changeStatus(id, request.status(), request.note());
+    }
+
+    @PostMapping("/{id}/notes")
+    public WorkOrderResponse addObservation(@PathVariable Long id, @Valid @RequestBody WorkOrderNoteRequest request) {
+        return service.addObservation(id, request.note());
+    }
+}

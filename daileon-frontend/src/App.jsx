@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { createContract, getAllContracts, startOrchestration, updateContract } from './services/api'
+import EquipmentOrders from './components/EquipmentOrders'
 
 const statusConfig = {
   PENDING_APPROVAL: { label: 'Aguardando Aprovação', emoji: '⏳', color: '#f59e0b' },
@@ -81,7 +82,7 @@ function App() {
       </div>
 
       {/* Abas */}
-      <div style={{ display: 'flex', gap: '8px', marginBottom: '20px' }}>
+      <div style={{ display: 'flex', gap: '8px', marginBottom: '20px', flexWrap: 'wrap' }}>
         <button
           onClick={() => setTab('new')}
           style={{
@@ -112,7 +113,24 @@ function App() {
             cursor: 'pointer'
           }}
         >
-          📋 Histórico ({contracts.length})
+          📋 Histórico de tarefas ({contracts.length})
+        </button>
+        <button
+          onClick={() => setTab('maintenance')}
+          style={{
+            flex: 1,
+            minWidth: '150px',
+            padding: '12px',
+            borderRadius: '10px',
+            border: 'none',
+            background: tab === 'maintenance' ? 'linear-gradient(90deg, #3b82f6, #1d4ed8)' : '#334155',
+            color: '#fff',
+            fontSize: '15px',
+            fontWeight: tab === 'maintenance' ? 600 : 400,
+            cursor: 'pointer'
+          }}
+        >
+          🏥 Equipamentos / OS
         </button>
       </div>
 
@@ -323,6 +341,8 @@ function App() {
           )}
         </div>
       )}
+
+      {tab === 'maintenance' && <EquipmentOrders />}
 
       {/* Rodapé */}
       <p style={{ textAlign: 'center', marginTop: '30px', fontSize: '12px', color: '#475569' }}>

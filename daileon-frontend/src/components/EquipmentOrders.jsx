@@ -1,0 +1,216 @@
+import { useEffect, useState } from 'react'
+import {
+  addWorkOrderObservation,
+  changeWorkOrderStatus,
+  createEquipment,
+  createWorkOrder,
+  listEquipment,
+  listWorkOrders
+} from '../services/workOrders'
+
+const statusLabels = {
+  OPEN: 'Aberta',
+  IN_PROGRESS: 'Em andamento',
+  WAITING_PARTS: 'Aguardando peça',
+  COMPLETED: 'Concluída',
+  CANCELLED: 'Cancelada'
+}
+const priorityLabels = { LOW: 'Baixa', NORMAL: 'Normal', HIGH: 'Alta', CRITICAL: 'Crítica' }
+const allowedNext = {
+  OPEN: ['IN_PROGRESS', 'CANCELLED'],
+  IN_PROGRESS: ['WAITING_PARTS', 'COMPLETED', 'CANCELLED'],
+  WAITING_PARTS: ['IN_PROGRESS', 'CANCELLED'],
+  COMPLETED: [],
+  CANCELLED: []
+}
+const card = { background: '#1e293b', borderRadius: 14, padding: 16, marginBottom: 14 }
+const field = { width: '100%', boxSizing: 'border-box', padding: 12, borderRadius: 8, border: '1px solid #475569', background: '#0f172a', color: '#f8fafc', fontSize: 16, margin: '6px 0 12px' }
+const button = { border: 0, borderRadius: 8, padding: '11px 14px', background: '#2563eb', color: 'white', fontWeight: 600, fontSize: 15, cursor: 'pointer' }
+
+function formatDate(value) {
+  return value ? new Date(value).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—'
+}
+
+export default function EquipmentOrders() {
+  const [section, setSection] = useState('orders')
+  const [equipment, setEquipment] = useState([])
+  const [orders, setOrders] = useState([])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [equipmentForm, setEquipmentForm] = useState({ assetTag: '', name: '', manufacturer: '', model: '', serialNumber: '', location: '' })
+  const [orderForm, setOrderForm] = useState({ equipmentId: '', title: '', description: '', priority: 'NORMAL' })
+  const [observationNotes, setObservationNotes] = useState({})
+
+  async function refresh() {
+    setError('')
+    try {
+      const [equipmentData, ordersData] = await Promise.all([listEquipment(), listWorkOrders()])
+      setEquipment(equipmentData)
+      setOrders(ordersData)
+      setOrderForm(current => ({ ...current, equipmentId: current.equipmentId || (equipmentData[0]?.id ? String(equipmentData[0].id) : '') }))
+    } catch (e) {
+      setError(e.message)
+    }
+  }
+
+  useEffect(() => { refresh() }, [])
+
+  async function submitEquipment(event) {
+    event.preventDefault()
+    setBusy(true); setError(''); setNotice('')
+    try {
+      await createEquipment(equipmentForm)
+      setEquipmentForm({ assetTag: '', name: '', manufacturer: '', model: '', serialNumber: '', location: '' })
+      setNotice('Equipamento cadastrado.')
+      await refresh()
+    } catch (e) { setError(e.message) }
+    finally { setBusy(false) }
+  }
+
+  async function submitOrder(event) {
+    event.preventDefault()
+    setBusy(true); setError(''); setNotice('')
+    try {
+      await createWorkOrder({ ...orderForm, equipmentId: Number(orderForm.equipmentId) })
+      setOrderForm(current => ({ ...current, title: '', description: '' }))
+      setNotice('Ordem de Serviço aberta.')
+      setSection('orders')
+      await refresh()
+    } catch (e) { setError(e.message) }
+    finally { setBusy(false) }
+  }
+
+  async function updateStatus(order, status) {
+    setBusy(true); setError(''); setNotice('')
+    try {
+      await changeWorkOrderStatus(order.id, status, '')
+      setNotice(`OS #${order.id}: ${statusLabels[status]}.`)
+      await refresh()
+    } catch (e) { setError(e.message) }
+    finally { setBusy(false) }
+  }
+
+  async function submitObservation(order) {
+    const note = observationNotes[order.id] || ''
+    if (!note.trim()) return
+    setBusy(true); setError(''); setNotice('')
+    try {
+      await addWorkOrderObservation(order.id, note)
+      setObservationNotes(current => ({ ...current, [order.id]: '' }))
+      setNotice(`Observação registrada na OS #${order.id}; o status não foi alterado.`)
+      await refresh()
+    } catch (e) { setError(e.message) }
+    finally { setBusy(false) }
+  }
+
+  const input = (label, key, required = false, maxLength) => (
+    <label key={key} style={{ display: 'block', color: '#cbd5e1', fontSize: 14 }}>
+      {label}{required ? ' *' : ''}
+      <input style={field} value={equipmentForm[key]} required={required} maxLength={maxLength}
+        onChange={e => setEquipmentForm(current => ({ ...current, [key]: e.target.value }))} />
+    </label>
+  )
+
+  return (
+    <section style={{ color: '#f8fafc', maxWidth: 760, margin: '0 auto' }}>
+      <div style={{ marginBottom: 14 }}>
+        <h2 style={{ margin: '0 0 4px' }}>Equipamentos e Ordens de Serviço</h2>
+        <p style={{ margin: 0, color: '#94a3b8' }}>Cadastro e histórico operacional no banco do projeto.</p>
+      </div>
+      {error && <div role="alert" style={{ ...card, border: '1px solid #ef4444', color: '#fecaca' }}>{error}</div>}
+      {notice && <div role="status" style={{ ...card, border: '1px solid #10b981', color: '#a7f3d0' }}>{notice}</div>}
+      <nav style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
+        {[['orders', `OS (${orders.length})`], ['newOrder', 'Abrir OS'], ['equipment', `Equipamentos (${equipment.length})`], ['newEquipment', 'Cadastrar equipamento']].map(([key, label]) => (
+          <button key={key} onClick={() => setSection(key)} style={{ ...button, flex: 1, padding: '10px 6px', background: section === key ? '#2563eb' : '#334155' }}>{label}</button>
+        ))}
+      </nav>
+
+      {section === 'newEquipment' && <form onSubmit={submitEquipment} style={card}>
+        <h3 style={{ marginTop: 0 }}>Novo equipamento</h3>
+        {input('Patrimônio / etiqueta', 'assetTag', true, 80)}
+        {input('Nome do equipamento', 'name', true, 150)}
+        {input('Fabricante', 'manufacturer', false, 120)}
+        {input('Modelo', 'model', false, 120)}
+        {input('Número de série', 'serialNumber', false, 120)}
+        {input('Setor / localização', 'location', false, 180)}
+        <button style={{ ...button, width: '100%' }} disabled={busy}>Salvar equipamento</button>
+      </form>}
+
+      {section === 'equipment' && <div>
+        {equipment.length === 0 ? <div style={{ ...card, color: '#cbd5e1' }}>Nenhum equipamento cadastrado. Use “Cadastrar equipamento” para começar.</div> : equipment.map(item => (
+          <article key={item.id} style={card}>
+            <strong>{item.name}</strong><div style={{ color: '#93c5fd', marginTop: 4 }}>Patrimônio: {item.assetTag}</div>
+            <div style={{ color: '#cbd5e1', marginTop: 6 }}>{[item.manufacturer, item.model, item.serialNumber].filter(Boolean).join(' · ') || 'Sem detalhes técnicos'}</div>
+            <div style={{ color: '#94a3b8', marginTop: 4 }}>Local: {item.location || 'Não informado'} · Cadastro: {formatDate(item.createdAt)}</div>
+          </article>
+        ))}
+      </div>}
+
+      {section === 'newOrder' && <form onSubmit={submitOrder} style={card}>
+        <h3 style={{ marginTop: 0 }}>Abrir Ordem de Serviço</h3>
+        <label style={{ display: 'block', color: '#cbd5e1', fontSize: 14 }}>Equipamento *
+          <select style={field} value={orderForm.equipmentId} required disabled={!equipment.length}
+            onChange={e => setOrderForm(current => ({ ...current, equipmentId: e.target.value }))}>
+            <option value="">Selecione um equipamento</option>
+            {equipment.map(item => <option key={item.id} value={item.id}>{item.assetTag} — {item.name}</option>)}
+          </select>
+        </label>
+        <label style={{ display: 'block', color: '#cbd5e1', fontSize: 14 }}>Nome da OS (opcional)
+          <input style={field} value={orderForm.title} maxLength={150}
+            onChange={e => setOrderForm(current => ({ ...current, title: e.target.value }))} />
+        </label>
+        <label style={{ display: 'block', color: '#cbd5e1', fontSize: 14 }}>Descrição do problema / serviço *
+          <textarea style={{ ...field, minHeight: 100, resize: 'vertical' }} value={orderForm.description} required maxLength={2000}
+            onChange={e => setOrderForm(current => ({ ...current, description: e.target.value }))} />
+        </label>
+        <label style={{ display: 'block', color: '#cbd5e1', fontSize: 14 }}>Prioridade
+          <select style={field} value={orderForm.priority} onChange={e => setOrderForm(current => ({ ...current, priority: e.target.value }))}>
+            {Object.entries(priorityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        {!equipment.length && <p style={{ color: '#fbbf24' }}>Cadastre um equipamento antes de abrir a OS.</p>}
+        <button style={{ ...button, width: '100%' }} disabled={busy || !equipment.length}>Abrir OS</button>
+      </form>}
+
+      {section === 'orders' && <div>
+        {orders.length === 0 ? <div style={{ ...card, color: '#cbd5e1' }}>Nenhuma OS ainda. Cadastre um equipamento e abra a primeira ordem.</div> : orders.map(order => (
+          <article key={order.id} style={{ ...card, borderLeft: '4px solid #3b82f6' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'start' }}>
+              <strong>OS #{order.id}{order.title ? ` · ${order.title}` : ''} · {order.equipmentAssetTag}</strong>
+              <span style={{ color: '#93c5fd', whiteSpace: 'nowrap' }}>{statusLabels[order.status]}</span>
+            </div>
+            <div style={{ marginTop: 6 }}>{order.equipmentName}</div>
+            <p style={{ color: '#cbd5e1', whiteSpace: 'pre-wrap' }}>{order.description}</p>
+            <div style={{ color: '#94a3b8', fontSize: 13 }}>Prioridade: {priorityLabels[order.priority]} · Aberta: {formatDate(order.createdAt)}</div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 8, marginTop: 12 }}>
+              <label style={{ color: '#cbd5e1', fontSize: 14 }}>Observação independente do status
+                <input style={field} aria-label={`Observação independente do status da OS ${order.id}`} maxLength={500} placeholder="Escreva uma observação para o histórico" value={observationNotes[order.id] || ''}
+                  onChange={e => setObservationNotes(current => ({ ...current, [order.id]: e.target.value }))} />
+              </label>
+              <button type="button" style={{ ...button, background: '#0f766e' }} disabled={busy || !(observationNotes[order.id] || '').trim()} onClick={() => submitObservation(order)}>
+                Registrar observação na OS #{order.id}
+              </button>
+            </div>
+            {allowedNext[order.status]?.length > 0 && <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 8, marginTop: 12 }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {allowedNext[order.status].map(next => <button key={next} style={{ ...button, background: next === 'CANCELLED' ? '#b91c1c' : '#475569' }} disabled={busy} onClick={() => updateStatus(order, next)}>
+                  Alterar para: {statusLabels[next]}
+                </button>)}
+              </div>
+            </div>}
+            <details style={{ marginTop: 12 }}>
+              <summary style={{ cursor: 'pointer', color: '#93c5fd' }}>Histórico de status ({order.events.length})</summary>
+              <ol style={{ paddingLeft: 22, color: '#cbd5e1' }}>
+                {order.events.map(event => <li key={event.id} style={{ margin: '8px 0' }}>
+                  <strong>{event.fromStatus && event.fromStatus === event.toStatus ? 'Observação' : (event.fromStatus ? `${statusLabels[event.fromStatus]} → ` : '') + statusLabels[event.toStatus]}</strong>
+                  <div style={{ fontSize: 13, color: '#94a3b8' }}>{formatDate(event.createdAt)}{event.note ? ` · ${event.note}` : ''}</div>
+                </li>)}
+              </ol>
+            </details>
+          </article>
+        ))}
+      </div>}
+    </section>
+  )
+}
