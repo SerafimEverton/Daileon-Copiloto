@@ -192,13 +192,50 @@ export default function EquipmentOrders() {
                 Registrar observação na OS #{order.id}
               </button>
             </div>
-            {allowedNext[order.status]?.length > 0 && <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 8, marginTop: 12 }}>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                {allowedNext[order.status].map(next => <button key={next} style={{ ...button, background: next === 'CANCELLED' ? '#b91c1c' : '#475569' }} disabled={busy} onClick={() => updateStatus(order, next)}>
-                  Alterar para: {statusLabels[next]}
-                </button>)}
-              </div>
-            </div>}
+
+            {allowedNext[order.status]?.length > 0 && (
+              <section
+                aria-label={`Alterar status da OS ${order.id}`}
+                style={{
+                  border: '1px solid #475569',
+                  borderRadius: 10,
+                  padding: 12,
+                  marginTop: 12,
+                  background: '#172033'
+                }}
+              >
+                <strong style={{ display: 'block', marginBottom: 8 }}>
+                  Alterar status
+                </strong>
+
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {allowedNext[order.status].map(next => {
+                    const actionLabels = {
+                      IN_PROGRESS: 'Em andamento',
+                      WAITING_PARTS: 'Aguardando peça',
+                      COMPLETED: 'Concluir',
+                      CANCELLED: 'Cancelar'
+                    }
+
+                    return (
+                      <button
+                        type="button"
+                        key={next}
+                        style={{
+                          ...button,
+                          background: next === 'CANCELLED' ? '#b91c1c' : '#475569'
+                        }}
+                        disabled={busy}
+                        onClick={() => updateStatus(order, next)}
+                      >
+                        {actionLabels[next]}
+                      </button>
+                    )
+                  })}
+                </div>
+              </section>
+            )}
+
             <details style={{ marginTop: 12 }}>
               <summary style={{ cursor: 'pointer', color: '#93c5fd' }}>Histórico de status ({order.events.length})</summary>
               <ol style={{ paddingLeft: 22, color: '#cbd5e1' }}>
