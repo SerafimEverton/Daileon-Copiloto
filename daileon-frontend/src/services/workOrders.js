@@ -1,9 +1,4 @@
-const codespacesHost = typeof window !== 'undefined' && window.location.hostname.endsWith('.app.github.dev')
-  ? window.location.hostname.replace(/-5173(?=\.app\.github\.dev$)/, '-8080')
-  : null
-const API_BASE = import.meta.env.VITE_API_BASE_URL || (codespacesHost
-  ? `${window.location.protocol}//${codespacesHost}`
-  : 'http://localhost:8080')
+const API_BASE = ''
 
 async function request(path, options = {}) {
   const response = await fetch(`${API_BASE}${path}`, {
@@ -16,6 +11,15 @@ async function request(path, options = {}) {
   }
   return payload
 }
+
+export const listExternalMaintenances = (workOrderId) =>
+  request(`/api/work-orders/${workOrderId}/external-maintenances`)
+
+export const createExternalMaintenance = (workOrderId, data) =>
+  request(`/api/work-orders/${workOrderId}/external-maintenances`, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  })
 
 export const listEquipment = () => request('/api/equipment')
 export const createEquipment = (data) => request('/api/equipment', { method: 'POST', body: JSON.stringify(data) })
