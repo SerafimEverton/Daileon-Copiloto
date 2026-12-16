@@ -47,6 +47,8 @@ export default function EquipmentOrders() {
   const [externalMaintenanceLoading, setExternalMaintenanceLoading] = useState({})
   const [externalMaintenances, setExternalMaintenances] = useState({})
   const [externalMaintenanceForms, setExternalMaintenanceForms] = useState({})
+  const [externalMaintenanceHistoryOpen, setExternalMaintenanceHistoryOpen] = useState({})
+
 
   async function refresh() {
     setError('')
@@ -117,10 +119,20 @@ export default function EquipmentOrders() {
     }
   }
 
-  async function toggleExternalMaintenances(orderId) {
+  function toggleExternalMaintenances(orderId) {
     const isOpen = Boolean(externalMaintenanceOpen[orderId])
 
     setExternalMaintenanceOpen(current => ({ ...current, [orderId]: !isOpen }))
+
+    if (isOpen) {
+      setExternalMaintenanceHistoryOpen(current => ({ ...current, [orderId]: false }))
+    }
+  }
+
+  async function toggleExternalMaintenanceHistory(orderId) {
+    const isOpen = Boolean(externalMaintenanceHistoryOpen[orderId])
+
+    setExternalMaintenanceHistoryOpen(current => ({ ...current, [orderId]: !isOpen }))
 
     if (isOpen || externalMaintenances[orderId] !== undefined || externalMaintenanceLoading[orderId]) {
       return
@@ -164,8 +176,21 @@ export default function EquipmentOrders() {
         serviceDate: form.serviceDate || null
       })
 
-      const data = await listExternalMaintenances(order.id)
-      setExternalMaintenances(current => ({ ...current, [order.id]: data }))
+      setExternalMaintenances(current => ({ ...current, [order.id]: undefined }))
+
+      if (externalMaintenanceHistoryOpen[order.id]) {
+        setExternalMaintenanceLoading(current => ({ ...current, [order.id]: true }))
+
+        try {
+          const data = await listExternalMaintenances(order.id)
+          setExternalMaintenances(current => ({ ...current, [order.id]: data }))
+        } catch (e) {
+          setError(`Manutenção registrada, mas não foi possível atualizar os registros anteriores: ${e.message}`)
+        } finally {
+          setExternalMaintenanceLoading(current => ({ ...current, [order.id]: false }))
+        }
+      }
+
       setExternalMaintenanceForms(current => ({
         ...current,
         [order.id]: {
@@ -203,231 +228,262 @@ export default function EquipmentOrders() {
     return `${day}/${month}/${year}`
   }
 
-const input = (label, key, required = false, maxLength) => (
-  <label key={key} style={{ display: 'block', color: '#cbd5e1', fontSize: 14 }}>
-    {label}{required ? ' *' : ''}
-    <input style={field} value={equipmentForm[key]} required={required} maxLength={maxLength}
-      onChange={e => setEquipmentForm(current => ({ ...current, [key]: e.target.value }))} />
-  </label>
-)
+  const input = (label, key, required = false, maxLength) => (
+    <label key={key} style={{ display: 'block', color: '#cbd5e1', fontSize: 14 }}>
+      {label}{required ? ' *' : ''}
+      <input style={field} value={equipmentForm[key]} required={required} maxLength={maxLength}
+        onChange={e => setEquipmentForm(current => ({ ...current, [key]: e.target.value }))} />
+    </label>
+  )
 
-return (
-  <section style={{ color: '#f8fafc', maxWidth: 760, margin: '0 auto' }}>
-    <div style={{ marginBottom: 14 }}>
-      <h2 style={{ margin: '0 0 4px' }}>Equipamentos e Ordens de Serviço</h2>
-      <p style={{ margin: 0, color: '#94a3b8' }}>Cadastro e histórico operacional no banco do projeto.</p>
-    </div>
-    {error && <div role="alert" style={{ ...card, border: '1px solid #ef4444', color: '#fecaca' }}>{error}</div>}
-    {notice && <div role="status" style={{ ...card, border: '1px solid #10b981', color: '#a7f3d0' }}>{notice}</div>}
-    <nav style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
-      {[['orders', `OS (${orders.length})`], ['newOrder', 'Abrir OS'], ['equipment', `Equipamentos (${equipment.length})`], ['newEquipment', 'Cadastrar equipamento']].map(([key, label]) => (
-        <button key={key} onClick={() => setSection(key)} style={{ ...button, flex: 1, padding: '10px 6px', background: section === key ? '#2563eb' : '#334155' }}>{label}</button>
-      ))}
-    </nav>
+  return (
+    <section style={{ color: '#f8fafc', maxWidth: 760, margin: '0 auto' }}>
+      <div style={{ marginBottom: 14 }}>
+        <h2 style={{ margin: '0 0 4px' }}>Equipamentos e Ordens de Serviço</h2>
+        <p style={{ margin: 0, color: '#94a3b8' }}>Cadastro e histórico operacional no banco do projeto.</p>
+      </div>
+      {error && <div role="alert" style={{ ...card, border: '1px solid #ef4444', color: '#fecaca' }}>{error}</div>}
+      {notice && <div role="status" style={{ ...card, border: '1px solid #10b981', color: '#a7f3d0' }}>{notice}</div>}
+      <nav style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
+        {[['orders', `OS (${orders.length})`], ['newOrder', 'Abrir OS'], ['equipment', `Equipamentos (${equipment.length})`], ['newEquipment', 'Cadastrar equipamento']].map(([key, label]) => (
+          <button key={key} onClick={() => setSection(key)} style={{ ...button, flex: 1, padding: '10px 6px', background: section === key ? '#2563eb' : '#334155' }}>{label}</button>
+        ))}
+      </nav>
 
-    {section === 'newEquipment' && <form onSubmit={submitEquipment} style={card}>
-      <h3 style={{ marginTop: 0 }}>Novo equipamento</h3>
-      {input('Patrimônio / etiqueta', 'assetTag', true, 80)}
-      {input('Nome do equipamento', 'name', true, 150)}
-      {input('Fabricante', 'manufacturer', false, 120)}
-      {input('Modelo', 'model', false, 120)}
-      {input('Número de série', 'serialNumber', false, 120)}
-      {input('Setor / localização', 'location', false, 180)}
-      <button style={{ ...button, width: '100%' }} disabled={busy}>Salvar equipamento</button>
-    </form>}
+      {section === 'newEquipment' && <form onSubmit={submitEquipment} style={card}>
+        <h3 style={{ marginTop: 0 }}>Novo equipamento</h3>
+        {input('Patrimônio / etiqueta', 'assetTag', true, 80)}
+        {input('Nome do equipamento', 'name', true, 150)}
+        {input('Fabricante', 'manufacturer', false, 120)}
+        {input('Modelo', 'model', false, 120)}
+        {input('Número de série', 'serialNumber', false, 120)}
+        {input('Setor / localização', 'location', false, 180)}
+        <button style={{ ...button, width: '100%' }} disabled={busy}>Salvar equipamento</button>
+      </form>}
 
-    {section === 'equipment' && <div>
-      {equipment.length === 0 ? <div style={{ ...card, color: '#cbd5e1' }}>Nenhum equipamento cadastrado. Use “Cadastrar equipamento” para começar.</div> : equipment.map(item => (
-        <article key={item.id} style={card}>
-          <strong>{item.name}</strong><div style={{ color: '#93c5fd', marginTop: 4 }}>Patrimônio: {item.assetTag}</div>
-          <div style={{ color: '#cbd5e1', marginTop: 6 }}>{[item.manufacturer, item.model, item.serialNumber].filter(Boolean).join(' · ') || 'Sem detalhes técnicos'}</div>
-          <div style={{ color: '#94a3b8', marginTop: 4 }}>Local: {item.location || 'Não informado'} · Cadastro: {formatDate(item.createdAt)}</div>
-        </article>
-      ))}
-    </div>}
+      {section === 'equipment' && <div>
+        {equipment.length === 0 ? <div style={{ ...card, color: '#cbd5e1' }}>Nenhum equipamento cadastrado. Use “Cadastrar equipamento” para começar.</div> : equipment.map(item => (
+          <article key={item.id} style={card}>
+            <strong>{item.name}</strong><div style={{ color: '#93c5fd', marginTop: 4 }}>Patrimônio: {item.assetTag}</div>
+            <div style={{ color: '#cbd5e1', marginTop: 6 }}>{[item.manufacturer, item.model, item.serialNumber].filter(Boolean).join(' · ') || 'Sem detalhes técnicos'}</div>
+            <div style={{ color: '#94a3b8', marginTop: 4 }}>Local: {item.location || 'Não informado'} · Cadastro: {formatDate(item.createdAt)}</div>
+          </article>
+        ))}
+      </div>}
 
-    {section === 'newOrder' && <form onSubmit={submitOrder} style={card}>
-      <h3 style={{ marginTop: 0 }}>Abrir Ordem de Serviço</h3>
-      <label style={{ display: 'block', color: '#cbd5e1', fontSize: 14 }}>Equipamento *
-        <select style={field} value={orderForm.equipmentId} required disabled={!equipment.length}
-          onChange={e => setOrderForm(current => ({ ...current, equipmentId: e.target.value }))}>
-          <option value="">Selecione um equipamento</option>
-          {equipment.map(item => <option key={item.id} value={item.id}>{item.assetTag} — {item.name}</option>)}
-        </select>
-      </label>
-      <label style={{ display: 'block', color: '#cbd5e1', fontSize: 14 }}>Nome da OS (opcional)
-        <input style={field} value={orderForm.title} maxLength={150}
-          onChange={e => setOrderForm(current => ({ ...current, title: e.target.value }))} />
-      </label>
-      <label style={{ display: 'block', color: '#cbd5e1', fontSize: 14 }}>Descrição do problema / serviço *
-        <textarea style={{ ...field, minHeight: 100, resize: 'vertical' }} value={orderForm.description} required maxLength={2000}
-          onChange={e => setOrderForm(current => ({ ...current, description: e.target.value }))} />
-      </label>
-      <label style={{ display: 'block', color: '#cbd5e1', fontSize: 14 }}>Prioridade
-        <select style={field} value={orderForm.priority} onChange={e => setOrderForm(current => ({ ...current, priority: e.target.value }))}>
-          {Object.entries(priorityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-      </label>
-      {!equipment.length && <p style={{ color: '#fbbf24' }}>Cadastre um equipamento antes de abrir a OS.</p>}
-      <button style={{ ...button, width: '100%' }} disabled={busy || !equipment.length}>Abrir OS</button>
-    </form>}
+      {section === 'newOrder' && <form onSubmit={submitOrder} style={card}>
+        <h3 style={{ marginTop: 0 }}>Abrir Ordem de Serviço</h3>
+        <label style={{ display: 'block', color: '#cbd5e1', fontSize: 14 }}>Equipamento *
+          <select style={field} value={orderForm.equipmentId} required disabled={!equipment.length}
+            onChange={e => setOrderForm(current => ({ ...current, equipmentId: e.target.value }))}>
+            <option value="">Selecione um equipamento</option>
+            {equipment.map(item => <option key={item.id} value={item.id}>{item.assetTag} — {item.name}</option>)}
+          </select>
+        </label>
+        <label style={{ display: 'block', color: '#cbd5e1', fontSize: 14 }}>Nome da OS (opcional)
+          <input style={field} value={orderForm.title} maxLength={150}
+            onChange={e => setOrderForm(current => ({ ...current, title: e.target.value }))} />
+        </label>
+        <label style={{ display: 'block', color: '#cbd5e1', fontSize: 14 }}>Descrição do problema / serviço *
+          <textarea style={{ ...field, minHeight: 100, resize: 'vertical' }} value={orderForm.description} required maxLength={2000}
+            onChange={e => setOrderForm(current => ({ ...current, description: e.target.value }))} />
+        </label>
+        <label style={{ display: 'block', color: '#cbd5e1', fontSize: 14 }}>Prioridade
+          <select style={field} value={orderForm.priority} onChange={e => setOrderForm(current => ({ ...current, priority: e.target.value }))}>
+            {Object.entries(priorityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        {!equipment.length && <p style={{ color: '#fbbf24' }}>Cadastre um equipamento antes de abrir a OS.</p>}
+        <button style={{ ...button, width: '100%' }} disabled={busy || !equipment.length}>Abrir OS</button>
+      </form>}
 
-    {section === 'orders' && <div>
-      {orders.length === 0 ? <div style={{ ...card, color: '#cbd5e1' }}>Nenhuma OS ainda. Cadastre um equipamento e abra a primeira ordem.</div> : orders.map(order => (
-        <article key={order.id} style={{ ...card, borderLeft: '4px solid #3b82f6' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'start' }}>
-            <strong>OS #{order.id}{order.title ? ` · ${order.title}` : ''} · {order.equipmentAssetTag}</strong>
-            <span style={{ color: '#93c5fd', whiteSpace: 'nowrap' }}>{statusLabels[order.status]}</span>
-          </div>
-          <div style={{ marginTop: 6 }}>{order.equipmentName}</div>
-          <p style={{ color: '#cbd5e1', whiteSpace: 'pre-wrap' }}>{order.description}</p>
-          <div style={{ color: '#94a3b8', fontSize: 13 }}>Prioridade: {priorityLabels[order.priority]} · Aberta: {formatDate(order.createdAt)}</div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 8, marginTop: 12 }}>
-            <label style={{ color: '#cbd5e1', fontSize: 14 }}>Observação independente do status
-              <input style={field} aria-label={`Observação independente do status da OS ${order.id}`} maxLength={500} placeholder="Escreva uma observação para o histórico" value={observationNotes[order.id] || ''}
-                onChange={e => setObservationNotes(current => ({ ...current, [order.id]: e.target.value }))} />
-            </label>
-            <button type="button" style={{ ...button, background: '#0f766e' }} disabled={busy || !(observationNotes[order.id] || '').trim()} onClick={() => submitObservation(order)}>
-              Registrar observação na OS #{order.id}
-            </button>
-          </div>
+      {section === 'orders' && <div>
+        {orders.length === 0 ? <div style={{ ...card, color: '#cbd5e1' }}>Nenhuma OS ainda. Cadastre um equipamento e abra a primeira ordem.</div> : orders.map(order => (
+          <article
+  key={order.id}
+  style={{
+    ...card,
+    marginBottom: 26,
+    border: '1px solid #334155',
+    borderLeft: '4px solid #3b82f6',
+    borderBottom: '2px solid #3b82f6'
+  }}
+>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'start' }}>
+              <strong>OS #{order.id}{order.title ? ` · ${order.title}` : ''} · {order.equipmentAssetTag}</strong>
+              <span style={{ color: '#93c5fd', whiteSpace: 'nowrap' }}>{statusLabels[order.status]}</span>
+            </div>
+            <div style={{ marginTop: 6 }}>{order.equipmentName}</div>
+            <p style={{ color: '#cbd5e1', whiteSpace: 'pre-wrap' }}>{order.description}</p>
+            <div style={{ color: '#94a3b8', fontSize: 13 }}>Prioridade: {priorityLabels[order.priority]} · Aberta: {formatDate(order.createdAt)}</div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 8, marginTop: 12 }}>
+              <label style={{ color: '#cbd5e1', fontSize: 14 }}>Observação independente do status
+                <input style={field} aria-label={`Observação independente do status da OS ${order.id}`} maxLength={500} placeholder="Escreva uma observação para o histórico" value={observationNotes[order.id] || ''}
+                  onChange={e => setObservationNotes(current => ({ ...current, [order.id]: e.target.value }))} />
+              </label>
+              <button type="button" style={{ ...button, background: '#0f766e' }} disabled={busy || !(observationNotes[order.id] || '').trim()} onClick={() => submitObservation(order)}>
+                Registrar observação na OS #{order.id}
+              </button>
+            </div>
 
-          <button
-            type="button"
-            style={{ ...button, background: '#7c3aed', marginTop: 12 }}
-            onClick={() => toggleExternalMaintenances(order.id)}
-          >
-            {externalMaintenanceOpen[order.id] ? 'Ocultar manutenção externa' : 'Manutenção externa'}
-          </button>
-
-          {externalMaintenanceOpen[order.id] && (
-            <section style={{ ...card, marginTop: 12, marginBottom: 0, background: '#172033' }}>
-              <h4 style={{ marginTop: 0 }}>Manutenção externa — OS #{order.id}</h4>
-
-              <form onSubmit={event => {
-                event.preventDefault()
-                submitExternalMaintenance(order)
-              }}>
-                <label style={{ display: 'block', color: '#cbd5e1', fontSize: 14 }}>
-                  Prestador (opcional)
-                  <input
-                    style={field}
-                    maxLength={180}
-                    value={externalMaintenanceForms[order.id]?.providerName || ''}
-                    onChange={event => updateExternalMaintenanceForm(order.id, 'providerName', event.target.value)}
-                  />
-                </label>
-
-                <label style={{ display: 'block', color: '#cbd5e1', fontSize: 14 }}>
-                  Descrição do serviço *
-                  <textarea
-                    style={{ ...field, minHeight: 80, resize: 'vertical' }}
-                    required
-                    maxLength={2000}
-                    value={externalMaintenanceForms[order.id]?.serviceDescription || ''}
-                    onChange={event => updateExternalMaintenanceForm(order.id, 'serviceDescription', event.target.value)}
-                  />
-                </label>
-
-                <label style={{ display: 'block', color: '#cbd5e1', fontSize: 14 }}>
-                  Peças utilizadas (opcional — apenas descrição)
-                  <textarea
-                    style={{ ...field, minHeight: 70, resize: 'vertical' }}
-                    maxLength={2000}
-                    value={externalMaintenanceForms[order.id]?.partsDescription || ''}
-                    onChange={event => updateExternalMaintenanceForm(order.id, 'partsDescription', event.target.value)}
-                  />
-                </label>
-
-                <label style={{ display: 'block', color: '#cbd5e1', fontSize: 14 }}>
-                  Data do serviço (opcional; por padrão, hoje)
-                  <input
-                    style={field}
-                    type="date"
-                    value={externalMaintenanceForms[order.id]?.serviceDate || ''}
-                    onChange={event => updateExternalMaintenanceForm(order.id, 'serviceDate', event.target.value)}
-                  />
-                </label>
-
-                <button type="submit" style={{ ...button, width: '100%' }} disabled={busy}>
-                  Registrar manutenção externa
-                </button>
-              </form>
-
-              <h4>Registros anteriores</h4>
-              {externalMaintenanceLoading[order.id] ? (
-                <p style={{ color: '#cbd5e1' }}>Carregando registros…</p>
-              ) : externalMaintenances[order.id]?.length ? (
-                externalMaintenances[order.id].map(item => (
-                  <article key={item.id} style={{ borderTop: '1px solid #475569', paddingTop: 10, marginTop: 10 }}>
-                    <strong>{formatServiceDate(item.serviceDate)} · {item.providerName || 'Prestador não informado'}</strong>
-                    <p style={{ color: '#cbd5e1', whiteSpace: 'pre-wrap' }}>{item.serviceDescription}</p>
-                    <div style={{ color: '#94a3b8', whiteSpace: 'pre-wrap' }}>
-                      Peças: {item.partsDescription || 'Nenhuma peça descrita'}
-                    </div>
-                  </article>
-                ))
-              ) : (
-                <p style={{ color: '#94a3b8' }}>Nenhuma manutenção externa registrada nesta OS.</p>
-              )}
-            </section>
-          )}
-
-          {allowedNext[order.status]?.length > 0 && (
-            <section
-              aria-label={`Alterar status da OS ${order.id}`}
-              style={{
-                border: '1px solid #475569',
-                borderRadius: 10,
-                padding: 12,
-                marginTop: 12,
-                background: '#172033'
-              }}
+            <button
+              type="button"
+              style={{ ...button, background: '#7c3aed', marginTop: 12 }}
+              onClick={() => toggleExternalMaintenances(order.id)}
             >
-              <strong style={{ display: 'block', marginBottom: 8 }}>
-                Alterar status
-              </strong>
+              {externalMaintenanceOpen[order.id] ? 'Ocultar manutenção externa' : 'Manutenção externa'}
+            </button>
 
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                {allowedNext[order.status].map(next => {
-                  const actionLabels = {
-                    IN_PROGRESS: 'Em andamento',
-                    WAITING_PARTS: 'Aguardando peça',
-                    COMPLETED: 'Concluir',
-                    CANCELLED: 'Cancelar'
-                  }
+            {externalMaintenanceOpen[order.id] && (
+              <section style={{ ...card, marginTop: 12, marginBottom: 0, background: '#172033' }}>
+                <h4 style={{ marginTop: 0 }}>Manutenção externa — OS #{order.id}</h4>
 
-                  return (
-                    <button
-                      type="button"
-                      key={next}
-                      style={{
-                        ...button,
-                        background: next === 'CANCELLED' ? '#b91c1c' : '#475569'
-                      }}
-                      disabled={busy}
-                      onClick={() => updateStatus(order, next)}
-                    >
-                      {actionLabels[next]}
-                    </button>
-                  )
-                })}
-              </div>
-            </section>
-          )}
+                <form onSubmit={event => {
+                  event.preventDefault()
+                  submitExternalMaintenance(order)
+                }}>
+                  <label style={{ display: 'block', color: '#cbd5e1', fontSize: 14 }}>
+                    Prestador (opcional)
+                    <input
+                      style={field}
+                      maxLength={180}
+                      value={externalMaintenanceForms[order.id]?.providerName || ''}
+                      onChange={event => updateExternalMaintenanceForm(order.id, 'providerName', event.target.value)}
+                    />
+                  </label>
 
-          <details style={{ marginTop: 12 }}>
-            <summary style={{ cursor: 'pointer', color: '#93c5fd' }}>Histórico de status ({order.events.length})</summary>
-            <ol style={{ paddingLeft: 22, color: '#cbd5e1' }}>
-              {order.events.map(event => <li key={event.id} style={{ margin: '8px 0' }}>
-                <strong>{event.fromStatus && event.fromStatus === event.toStatus ? 'Observação' : (event.fromStatus ? `${statusLabels[event.fromStatus]} → ` : '') + statusLabels[event.toStatus]}</strong>
-                <div style={{ fontSize: 13, color: '#94a3b8' }}>{formatDate(event.createdAt)}{event.note ? ` · ${event.note}` : ''}</div>
-              </li>)}
-            </ol>
-          </details>
-        </article>
-      ))}
-    </div>}
-  </section>
-)
+                  <label style={{ display: 'block', color: '#cbd5e1', fontSize: 14 }}>
+                    Descrição do serviço *
+                    <textarea
+                      style={{ ...field, minHeight: 80, resize: 'vertical' }}
+                      required
+                      maxLength={2000}
+                      value={externalMaintenanceForms[order.id]?.serviceDescription || ''}
+                      onChange={event => updateExternalMaintenanceForm(order.id, 'serviceDescription', event.target.value)}
+                    />
+                  </label>
+
+                  <label style={{ display: 'block', color: '#cbd5e1', fontSize: 14 }}>
+                    Peças utilizadas (opcional — apenas descrição)
+                    <textarea
+                      style={{ ...field, minHeight: 70, resize: 'vertical' }}
+                      maxLength={2000}
+                      value={externalMaintenanceForms[order.id]?.partsDescription || ''}
+                      onChange={event => updateExternalMaintenanceForm(order.id, 'partsDescription', event.target.value)}
+                    />
+                  </label>
+
+                  <label style={{ display: 'block', color: '#cbd5e1', fontSize: 14 }}>
+                    Data do serviço (opcional; por padrão, hoje)
+                    <input
+                      style={field}
+                      type="date"
+                      value={externalMaintenanceForms[order.id]?.serviceDate || ''}
+                      onChange={event => updateExternalMaintenanceForm(order.id, 'serviceDate', event.target.value)}
+                    />
+                  </label>
+
+                  <button type="submit" style={{ ...button, width: '100%' }} disabled={busy}>
+                    Registrar manutenção externa
+                  </button>
+                </form>
+
+                <button
+                  type="button"
+                  style={{ ...button, background: '#475569', width: '100%', marginTop: 12 }}
+                  disabled={externalMaintenanceLoading[order.id]}
+                  onClick={() => toggleExternalMaintenanceHistory(order.id)}
+                >
+                  {externalMaintenanceHistoryOpen[order.id]
+                    ? 'Ocultar registros anteriores'
+                    : 'Ver registros anteriores'}
+                </button>
+
+                {externalMaintenanceHistoryOpen[order.id] && (
+                  <div>
+                    <h4>Registros anteriores</h4>
+
+                    {externalMaintenanceLoading[order.id] ? (
+                      <p style={{ color: '#cbd5e1' }}>Carregando registros…</p>
+                    ) : externalMaintenances[order.id]?.length ? (
+                      externalMaintenances[order.id].map(item => (
+                        <article key={item.id} style={{ borderTop: '1px solid #475569', paddingTop: 10, marginTop: 10 }}>
+                          <strong>{formatServiceDate(item.serviceDate)} · {item.providerName || 'Prestador não informado'}</strong>
+                          <p style={{ color: '#cbd5e1', whiteSpace: 'pre-wrap' }}>{item.serviceDescription}</p>
+                          <div style={{ color: '#94a3b8', whiteSpace: 'pre-wrap' }}>
+                            Peças: {item.partsDescription || 'Nenhuma peça descrita'}
+                          </div>
+                        </article>
+                      ))
+                    ) : (
+                      <p style={{ color: '#94a3b8' }}>Nenhuma manutenção externa registrada nesta OS.</p>
+                    )}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {allowedNext[order.status]?.length > 0 && (
+              <section
+                aria-label={`Alterar status da OS ${order.id}`}
+                style={{
+                  border: '1px solid #475569',
+                  borderRadius: 10,
+                  padding: 12,
+                  marginTop: 12,
+                  background: '#172033'
+                }}
+              >
+                <strong style={{ display: 'block', marginBottom: 8 }}>
+                  Alterar status
+                </strong>
+
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {allowedNext[order.status].map(next => {
+                    const actionLabels = {
+                      IN_PROGRESS: 'Em andamento',
+                      WAITING_PARTS: 'Aguardando peça',
+                      COMPLETED: 'Concluir',
+                      CANCELLED: 'Cancelar'
+                    }
+
+                    return (
+                      <button
+                        type="button"
+                        key={next}
+                        style={{
+                          ...button,
+                          background: next === 'CANCELLED' ? '#b91c1c' : '#475569'
+                        }}
+                        disabled={busy}
+                        onClick={() => updateStatus(order, next)}
+                      >
+                        {actionLabels[next]}
+                      </button>
+                    )
+                  })}
+                </div>
+              </section>
+            )}
+
+            <details style={{ marginTop: 12 }}>
+              <summary style={{ cursor: 'pointer', color: '#93c5fd' }}>Histórico de status ({order.events.length})</summary>
+              <ol
+                reversed
+                start={order.events.length}
+                style={{ paddingLeft: 22, color: '#cbd5e1' }}
+              >
+                {[...order.events]
+                  .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+                  .map(event => <li key={event.id} style={{ margin: '8px 0' }}>
+                    <strong>{event.fromStatus && event.fromStatus === event.toStatus ? 'Observação' : (event.fromStatus ? `${statusLabels[event.fromStatus]} → ` : '') + statusLabels[event.toStatus]}</strong>
+                    <div style={{ fontSize: 13, color: '#94a3b8' }}>{formatDate(event.createdAt)}{event.note ? ` · ${event.note}` : ''}</div>
+                  </li>)}
+              </ol>
+            </details>
+          </article>
+        ))}
+      </div>}
+    </section>
+  )
 }
