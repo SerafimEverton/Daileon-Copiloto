@@ -1,78 +1,119 @@
-# Daileon-Copiloto
-Assistente para celular 
+# Daileon Copiloto
 
-# DAILEON COPILOTO
-> O seu copiloto full‑stack com múltiplos agentes, RAG e interface PWA mobile‑first!
+Aplicação mobile-first para organizar equipamentos e Ordens de Serviço (OS), com histórico de alterações e registros de manutenção externa.
 
-## 🎯 ESCOPO DO PROJETO
-✅ Assistente de produtividade
-✅ Orquestrador (Supervisor) + Agentes Especialistas: Leitor / Executor / Cobrador
-✅ Sistema de contratos de tarefas (TaskContract) para não sair do escopo e controlar custos
-✅ Human‑in‑the‑loop (aprovação obrigatória para ações críticas)
-✅ RAG para ler a sua base de conhecimento
-✅ Frontend PWA mobile‑first para você acessar pelo celular
-✅ Sem jogos inclusos no escopo atual!
+## Funcionalidades atuais
 
-## 🧱 TECNOLOGIAS UTILIZADAS
-- Backend: Spring Boot + Spring AI
-- Frontend: React + Vite + PWA
-- Banco de dados para desenvolvimento compartilhado: PostgreSQL no Neon
-- Banco local opcional: MySQL
-- Banco vetorial RAG: ChromaDB
-- LLM: Gemini Free + fallback Ollama Local
-- Hospedagem inicial de desenvolvimento: GitHub Codespaces
+- Cadastro e consulta de equipamentos.
+- Criação e consulta de Ordens de Serviço.
+- Atualização de status e observações.
+- Histórico de eventos de cada OS.
+- Registro de manutenção externa e peças utilizadas.
 
-## 📋 REGRAS DOS 4 PILARES DOS AGENTES
-1. Orquestrador Supervisor que gerencia toda a equipe
-2. Contrato de Tarefa para cada trabalho enviado aos agentes
-3. Freios de custo: máximo de 2 correções por tarefa
-4. Auditoria Humana antes de qualquer ação de risco
+## Tecnologias
 
-## 🗺️ DIAGRAMA DA ARQUITETURA
+- Java 21 e Spring Boot.
+- Spring Data JPA.
+- React e Vite.
+- PostgreSQL, com suporte opcional a MySQL.
+- GitHub Codespaces e Docker Compose para desenvolvimento.
+
+## Arquitetura
+
 ```mermaid
-flowchart TB
-    Z[Celular - PWA] --> B[Frontend React Vite - HUD Daileon]
-    A[Computador Desktop] --> B
-    B --> C[API Spring Boot]
-    C --> D[Agente Orquestrador Supervisor]
-    D --> E[Agente Leitor]
-    D --> F[Agente Executor]
-    D --> G[Agente Cobrador]
-    E --> H[(Neon PostgreSQL / MySQL local)]
-    F --> H
-    G --> H
-    D --> I[(ChromaDB - Banco Vetorial RAG)]
-    D --> J{LLM Principal Gemini Free}
-    J --> K{Fallback Ollama Local}
+flowchart LR
+    Usuario["Pessoa usuária"] --> Frontend["React + Vite"]
+    Frontend -->|"API REST"| Backend["Spring Boot"]
+    Backend --> Equipamentos["Equipamentos"]
+    Backend --> Ordens["Ordens de Serviço"]
+    Ordens --> Historico["Status, observações<br/>e eventos"]
+    Ordens --> Manutencao["Manutenção externa"]
+    Backend --> Banco[("PostgreSQL ou MySQL")]
+
+    subgraph Planejado["Planejado — não disponível"]
+        IA["Assistente de IA"]
+        Fontes["Fontes identificáveis"]
+        Obsidian["Integração com Obsidian"]
+    end
 ```
 
-## Banco de dados e execução do backend
+## Executar localmente
 
-O backend aceita MySQL local ou PostgreSQL no Neon pelas mesmas variáveis de ambiente em qualquer computador:
+### Pré-requisitos
 
-- `SPRING_DATASOURCE_URL`
-- `SPRING_DATASOURCE_USERNAME`
-- `SPRING_DATASOURCE_PASSWORD`
+- Java 21.
+- Node.js e npm.
+- PostgreSQL ou MySQL.
 
-Para usar o branch **de desenvolvimento** do projeto Neon `blue-hill-54771111` (organização `org-winter-bird-52119497`), copie `.env.example` para `.env` na raiz e substitua os valores de exemplo pelos dados do branch de desenvolvimento:
+### Backend
 
-```properties
-SPRING_DATASOURCE_URL=jdbc:postgresql://<endpoint-do-branch>/<database>?sslmode=require
-SPRING_DATASOURCE_USERNAME=<usuario-do-branch>
-SPRING_DATASOURCE_PASSWORD=<senha-do-branch>
-```
-
-O parâmetro `sslmode=require` exige TLS no driver JDBC do PostgreSQL. Não use a URL ou credenciais de produção. `.env` está no `.gitignore`; nunca coloque credenciais no frontend. No GitHub Codespaces, configure essas três variáveis como Codespaces secrets e reconstrua/reabra o Dev Container para aplicá-las.
-
-No notebook, configure as mesmas três variáveis no ambiente do processo que inicia o backend (por exemplo, nas variáveis de ambiente do terminal/IDE) e execute:
+Na raiz do repositório:
 
 ```bash
 cd daileon-backend
 ./mvnw spring-boot:run
 ```
 
-No Codespaces, crie o Codespace pela branch `main` e aguarde a configuração do Dev Container. Se as variáveis Neon não estiverem definidas, o Compose mantém o serviço MySQL local disponível e usa `daileon_db` nele.
+No Prompt de Comando do Windows:
 
-O MySQL local existente não é removido e seus dados não são migrados automaticamente para PostgreSQL. Com `spring.jpa.hibernate.ddl-auto=update`, o Hibernate atualiza/cria o esquema no banco configurado; use somente o branch Neon de desenvolvimento para essa inicialização e planeje uma migração separada se precisar transferir dados existentes.
+```bat
+cd daileon-backend
+mvnw.cmd spring-boot:run
+```
 
-Para usar o Gemini, crie `.env` na raiz do repositório com `GEMINI_API_KEY=sua-chave`. O Dev Container carrega essa variável para o backend; depois de criar ou alterar o arquivo, reconstrua/reabra o container e inicie o backend novamente.
+No PowerShell:
+
+```powershell
+cd daileon-backend
+.\mvnw.cmd spring-boot:run
+```
+
+O backend usa a porta `8080`. Fora do Dev Container, a configuração padrão tenta conectar ao MySQL em `localhost:3306` com usuário `root` e senha vazia.
+
+No Codespaces/Dev Container, o Compose configura por padrão o MySQL no serviço `mysql`, com o banco `daileon_db`, como `jdbc:mysql://mysql:3306/daileon_db`; `localhost:3306` nesse ambiente não identifica esse serviço. Configurações de PostgreSQL ou outro banco devem ser fornecidas pelas variáveis:
+
+```text
+SPRING_DATASOURCE_URL=
+SPRING_DATASOURCE_USERNAME=
+SPRING_DATASOURCE_PASSWORD=
+```
+
+Configure essas variáveis no terminal ou na IDE antes de iniciar o Maven. No Codespaces, também podem ser configuradas como Secrets e aplicadas ao reconstruir o Dev Container.
+
+No fluxo do Docker Compose/Dev Container, você pode copiar `.env.example` para `.env` e preencher os valores. O `.env` é carregado pelo Compose e pelo `env_file` deste projeto; ele não é carregado automaticamente apenas por `./mvnw spring-boot:run` fora desse fluxo.
+
+### Frontend
+
+Em outro terminal, na raiz do repositório:
+
+```bash
+npm --prefix daileon-frontend install
+npm --prefix daileon-frontend run dev -- --host 0.0.0.0
+```
+
+O frontend usa a porta `5173` e encaminha as chamadas para a API na porta `8080`.
+
+No Codespaces, abra ou encaminhe a porta `5173` no navegador. Mantenha a porta `8080` privada e use o encaminhamento entre os processos do ambiente; não exponha a API desnecessariamente.
+
+### Testes e build
+
+```bash
+git diff --check
+(cd daileon-backend && ./mvnw test)
+npm --prefix daileon-frontend run build
+```
+
+## Segurança
+
+Atualmente, a API não possui autenticação ou autorização por usuário. Não use o projeto em produção nem exponha dados sensíveis.
+
+Não publique senhas, tokens ou arquivos `.env`. Antes do uso operacional, devem ser implementados autenticação, autorização, auditoria e políticas de backup.
+
+## Evolução planejada
+
+- Autenticação e autorização por usuário.
+- Agenda, alertas e notificações.
+- Assistente de IA baseado em fontes identificáveis.
+- Integração com notas Markdown.
+- Busca semântica, PWA, QR Code e ações assistidas por IA.
+- Confirmação humana e auditoria para ações que alterem dados.
