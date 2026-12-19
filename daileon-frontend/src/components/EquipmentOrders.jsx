@@ -6,6 +6,7 @@ import {
   createExternalMaintenance,
   createWorkOrder,
   listEquipment,
+  getWorkOrderAgenda,
   listExternalMaintenances,
   listWorkOrders
 } from '../services/workOrders'
@@ -37,6 +38,8 @@ export default function EquipmentOrders() {
   const [section, setSection] = useState('orders')
   const [equipment, setEquipment] = useState([])
   const [orders, setOrders] = useState([])
+  const [agenda, setAgenda] = useState({ overdue: [], today: [], upcoming: [] })
+  const [agendaLoading, setAgendaLoading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -62,7 +65,22 @@ export default function EquipmentOrders() {
     }
   }
 
-  useEffect(() => { refresh() }, [])
+  async function loadAgenda() {
+    setAgendaLoading(true)
+    setError('')
+    try {
+      setAgenda(await getWorkOrderAgenda())
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setAgendaLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    refresh()
+    loadAgenda()
+  }, [])
 
   async function submitEquipment(event) {
     event.preventDefault()
@@ -89,6 +107,7 @@ export default function EquipmentOrders() {
       setNotice('Ordem de Serviço aberta.')
       setSection('orders')
       await refresh()
+      await loadAgenda()
     } catch (e) { setError(e.message) }
     finally { setBusy(false) }
   }
@@ -99,6 +118,7 @@ export default function EquipmentOrders() {
       await changeWorkOrderStatus(order.id, status, '')
       setNotice(`OS #${order.id}: ${statusLabels[status]}.`)
       await refresh()
+      await loadAgenda()
     } catch (e) { setError(e.message) }
     finally { setBusy(false) }
   }
@@ -248,11 +268,108 @@ export default function EquipmentOrders() {
       </div>
       {error && <div role="alert" style={{ ...card, border: '1px solid #ef4444', color: '#fecaca' }}>{error}</div>}
       {notice && <div role="status" style={{ ...card, border: '1px solid #10b981', color: '#a7f3d0' }}>{notice}</div>}
-      <nav style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
-        {[['orders', `OS (${orders.length})`], ['newOrder', 'Abrir OS'], ['equipment', `Equipamentos (${equipment.length})`], ['newEquipment', 'Cadastrar equipamento']].map(([key, label]) => (
-          <button key={key} onClick={() => setSection(key)} style={{ ...button, flex: 1, padding: '10px 6px', background: section === key ? '#2563eb' : '#334155' }}>{label}</button>
+      {agenda.overdue.length > 0 && (
+        <div
+          role="alert"
+          style={{
+            ...card,
+            border: '1px solid #ef4444',
+            background: '#451a1a',
+            color: '#fecaca'
+          }}
+        >
+          <strong>
+            Atenção: {agenda.overdue.length === 1
+              ? 'há 1 OS atrasada.'
+              : `há ${agenda.overdue.length} OS atrasadas.`}
+          </strong>
+          <button
+            type="button"
+            style={{ ...button, display: 'block', marginTop: 10, background: '#b91c1c' }}
+            onClick={() => {
+              setSection('agenda')
+              loadAgenda()
+            }}
+          >
+            Ver agenda
+          </button>
+        </div>
+      )}
+      <nav style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
+        {[
+          ['orders', `OS (${orders.length})`],
+          ['agenda', 'Agenda'],
+          ['newOrder', 'Abrir OS'],
+          ['equipment', `Equipamentos (${equipment.length})`],
+          ['newEquipment', 'Cadastrar equipamento']
+        ].map(([key, label]) => (
+          <button
+            key={key}
+            onClick={() => {
+              setSection(key)
+              if (key === 'agenda') loadAgenda()
+            }}
+            style={{
+              ...button,
+              flex: 1,
+              padding: '10px 6px',
+              background: section === key ? '#2563eb' : '#334155'
+            }}
+          >
+            {label}
+          </button>
         ))}
       </nav>
+
+      {section === 'agenda' && (
+        <div style={card}>
+          <h3 style={{ marginTop: 0 }}>Agenda de Ordens de Serviço</h3>
+
+          {agendaLoading ? (
+            <p style={{ color: '#cbd5e1' }}>Carregando agenda…</p>
+          ) : (
+            [
+              { key: 'overdue', title: 'Atrasadas' },
+              { key: 'today', title: 'Para hoje' },
+              { key: 'upcoming', title: 'Próximas' }
+            ].map(group => (
+              <section key={group.key} style={{ marginTop: 16 }}>
+                <h4 style={{ marginBottom: 8 }}>
+                  {group.title} ({agenda[group.key].length})
+                </h4>
+
+                {agenda[group.key].length === 0 ? (
+                  <p style={{ color: '#94a3b8' }}>Nenhuma OS nesta categoria.</p>
+                ) : (
+                  agenda[group.key].map(order => (
+                    <article
+                      key={order.id}
+                      style={{
+                        borderTop: '1px solid #475569',
+                        paddingTop: 10,
+                        marginTop: 10
+                      }}
+                    >
+                      <strong>
+                        OS #{order.id}{order.title ? ` · ${order.title}` : ''}
+                      </strong>
+                      <div style={{ marginTop: 4 }}>{order.equipmentName}</div>
+                      <div style={{ color: '#94a3b8', fontSize: 13, marginTop: 4 }}>
+                        Data planejada: {formatServiceDate(order.plannedDate)}
+                        {' · '}Status: {statusLabels[order.status]}
+                        {' · '}Prioridade: {priorityLabels[order.priority]}
+                      </div>
+                      <p style={{ color: '#cbd5e1', whiteSpace: 'pre-wrap' }}>
+                        {order.description}
+                      </p>
+                    </article>
+                  ))
+                )}
+              </section>
+            ))
+          )}
+        </div>
+      )}
 
       {section === 'newEquipment' && <form onSubmit={submitEquipment} style={card}>
         <h3 style={{ marginTop: 0 }}>Novo equipamento</h3>

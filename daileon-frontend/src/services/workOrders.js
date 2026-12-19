@@ -24,6 +24,7 @@ export const createExternalMaintenance = (workOrderId, data) =>
 export const listEquipment = () => request('/api/equipment')
 export const createEquipment = (data) => request('/api/equipment', { method: 'POST', body: JSON.stringify(data) })
 export const listWorkOrders = () => request('/api/work-orders')
+export const getWorkOrderAgenda = () => request('/api/work-orders/agenda')
 export const createWorkOrder = (data) => request('/api/work-orders', { method: 'POST', body: JSON.stringify(data) })
 export const addWorkOrderObservation = (id, note) => request(`/api/work-orders/${id}/notes`, { method: 'POST', body: JSON.stringify({ note }) })
 export const changeWorkOrderStatus = (id, status, note) => request(`/api/work-orders/${id}/status`, {

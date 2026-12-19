@@ -4,6 +4,7 @@ import com.example.daileoncopiloto.dto.WorkOrderNoteRequest;
 import com.example.daileoncopiloto.dto.WorkOrderCreateRequest;
 import com.example.daileoncopiloto.dto.WorkOrderResponse;
 import com.example.daileoncopiloto.dto.WorkOrderStatusRequest;
+import com.example.daileoncopiloto.dto.WorkOrderAgendaResponse;
 import com.example.daileoncopiloto.service.WorkOrderService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
@@ -13,16 +14,30 @@ import java.util.List;
 @RequestMapping("/api/work-orders")
 public class WorkOrderController {
     private final WorkOrderService service;
-    public WorkOrderController(WorkOrderService service) { this.service = service; }
+
+    public WorkOrderController(WorkOrderService service) {
+        this.service = service;
+    }
 
     @PostMapping
-    public WorkOrderResponse create(@Valid @RequestBody WorkOrderCreateRequest request) { return service.create(request); }
+    public WorkOrderResponse create(@Valid @RequestBody WorkOrderCreateRequest request) {
+        return service.create(request);
+    }
 
     @GetMapping
-    public List<WorkOrderResponse> list() { return service.list(); }
+    public List<WorkOrderResponse> list() {
+        return service.list();
+    }
+
+    @GetMapping("/agenda")
+    public WorkOrderAgendaResponse agenda() {
+        return service.agenda();
+    }
 
     @GetMapping("/{id}")
-    public WorkOrderResponse get(@PathVariable Long id) { return service.get(id); }
+    public WorkOrderResponse get(@PathVariable Long id) {
+        return service.get(id);
+    }
 
     @PatchMapping("/{id}/status")
     public WorkOrderResponse changeStatus(@PathVariable Long id, @Valid @RequestBody WorkOrderStatusRequest request) {

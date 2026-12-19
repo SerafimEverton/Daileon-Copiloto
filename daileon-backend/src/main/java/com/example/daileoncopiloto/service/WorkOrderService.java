@@ -8,6 +8,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Comparator;
 
 @Service
 @Transactional
@@ -40,6 +43,33 @@ public class WorkOrderService {
     @Transactional(readOnly = true)
     public List<WorkOrderResponse> list() {
         return workOrders.findAllByOrderByCreatedAtDesc().stream().map(this::toResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public WorkOrderAgendaResponse agenda() {
+        LocalDate today = LocalDate.now(ZoneId.of("America/Sao_Paulo"));
+
+        List<WorkOrder> plannedOrders = workOrders.findAllByOrderByCreatedAtDesc().stream()
+                .filter(order -> order.getStatus() == WorkOrderStatus.OPEN
+                        || order.getStatus() == WorkOrderStatus.IN_PROGRESS
+                        || order.getStatus() == WorkOrderStatus.WAITING_PARTS)
+                .filter(order -> order.getPlannedDate() != null)
+                .sorted(Comparator.comparing(WorkOrder::getPlannedDate))
+                .toList();
+
+        return new WorkOrderAgendaResponse(
+                plannedOrders.stream()
+                        .filter(order -> order.getPlannedDate().isBefore(today))
+                        .map(this::toResponse)
+                        .toList(),
+                plannedOrders.stream()
+                        .filter(order -> order.getPlannedDate().isEqual(today))
+                        .map(this::toResponse)
+                        .toList(),
+                plannedOrders.stream()
+                        .filter(order -> order.getPlannedDate().isAfter(today))
+                        .map(this::toResponse)
+                        .toList());
     }
 
     @Transactional(readOnly = true)
