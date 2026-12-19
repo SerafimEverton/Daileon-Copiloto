@@ -23,9 +23,16 @@ public class WorkOrderService {
     public WorkOrderResponse create(WorkOrderCreateRequest request) {
         Equipment equipment = equipmentService.findEquipment(request.equipmentId());
         String title = request.title() == null || request.title().isBlank()
-                ? null : request.title().trim();
-        WorkOrder order = new WorkOrder(equipment, title, request.description().trim(),
-                request.priority() == null ? WorkOrderPriority.NORMAL : request.priority());
+                ? null
+                : request.title().trim();
+
+        WorkOrder order = new WorkOrder(
+                equipment,
+                title,
+                request.description().trim(),
+                request.priority() == null ? WorkOrderPriority.NORMAL : request.priority(),
+                request.plannedDate());
+
         order.addEvent(new WorkOrderEvent(null, WorkOrderStatus.OPEN, "OS aberta"));
         return toResponse(workOrders.save(order));
     }
@@ -36,7 +43,9 @@ public class WorkOrderService {
     }
 
     @Transactional(readOnly = true)
-    public WorkOrderResponse get(Long id) { return toResponse(find(id)); }
+    public WorkOrderResponse get(Long id) {
+        return toResponse(find(id));
+    }
 
     public WorkOrderResponse changeStatus(Long id, WorkOrderStatus newStatus, String note) {
         WorkOrder order = find(id);
@@ -58,6 +67,7 @@ public class WorkOrderService {
         if (note == null || note.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A observação não pode ficar vazia.");
         }
+
         WorkOrder order = find(id);
         WorkOrderStatus currentStatus = order.getStatus();
         order.addEvent(new WorkOrderEvent(currentStatus, currentStatus, note.trim()));
@@ -68,23 +78,25 @@ public class WorkOrderService {
     private boolean isAllowed(WorkOrderStatus from, WorkOrderStatus to) {
         return switch (from) {
             case OPEN -> to == WorkOrderStatus.IN_PROGRESS || to == WorkOrderStatus.CANCELLED;
-            case IN_PROGRESS -> to == WorkOrderStatus.WAITING_PARTS || to == WorkOrderStatus.COMPLETED || to == WorkOrderStatus.CANCELLED;
+            case IN_PROGRESS -> to == WorkOrderStatus.WAITING_PARTS || to == WorkOrderStatus.COMPLETED
+                    || to == WorkOrderStatus.CANCELLED;
             case WAITING_PARTS -> to == WorkOrderStatus.IN_PROGRESS || to == WorkOrderStatus.CANCELLED;
             case COMPLETED, CANCELLED -> false;
         };
     }
 
     private WorkOrder find(Long id) {
-        return workOrders.findById(id).orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "Ordem de Serviço não encontrada."));
+        return workOrders.findById(id).orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ordem de Serviço não encontrada."));
     }
 
     private WorkOrderResponse toResponse(WorkOrder w) {
         List<WorkOrderEventResponse> events = w.getEvents().stream()
-                .map(e -> new WorkOrderEventResponse(e.getId(), e.getFromStatus(), e.getToStatus(), e.getNote(), e.getCreatedAt()))
+                .map(e -> new WorkOrderEventResponse(e.getId(), e.getFromStatus(), e.getToStatus(), e.getNote(),
+                        e.getCreatedAt()))
                 .toList();
         return new WorkOrderResponse(w.getId(), w.getTitle(), w.getEquipment().getId(), w.getEquipment().getAssetTag(),
-                w.getEquipment().getName(), w.getDescription(), w.getStatus(), w.getPriority(),
+                w.getEquipment().getName(), w.getDescription(), w.getStatus(), w.getPriority(), w.getPlannedDate(),
                 w.getCreatedAt(), w.getUpdatedAt(), events);
     }
 }

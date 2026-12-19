@@ -1,5 +1,6 @@
 package com.example.daileoncopiloto.entity;
 
+import java.time.LocalDate;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -30,6 +31,9 @@ public class WorkOrder {
     @Column(nullable = false, length = 16)
     private WorkOrderPriority priority;
 
+    @Column(name = "planned_date")
+    private LocalDate plannedDate;
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -40,7 +44,8 @@ public class WorkOrder {
     @OrderBy("createdAt ASC, id ASC")
     private List<WorkOrderEvent> events = new ArrayList<>();
 
-    protected WorkOrder() {}
+    protected WorkOrder() {
+    }
 
     public WorkOrder(Equipment equipment, String title, String description, WorkOrderPriority priority) {
         this.equipment = equipment;
@@ -48,6 +53,16 @@ public class WorkOrder {
         this.description = description;
         this.priority = priority;
         this.status = WorkOrderStatus.OPEN;
+    }
+
+    public WorkOrder(
+            Equipment equipment,
+            String title,
+            String description,
+            WorkOrderPriority priority,
+            LocalDate plannedDate) {
+        this(equipment, title, description, priority);
+        this.plannedDate = plannedDate;
     }
 
     public void addEvent(WorkOrderEvent event) {
@@ -63,20 +78,56 @@ public class WorkOrder {
     }
 
     @PreUpdate
-    protected void onUpdate() { updatedAt = LocalDateTime.now(); }
+    protected void onUpdate() {
+        updatedAt = LocalDateTime.now();
+    }
 
-    public Long getId() { return id; }
-    public Equipment getEquipment() { return equipment; }
-    public String getTitle() { return title; }
-    public String getDescription() { return description; }
-    public WorkOrderStatus getStatus() { return status; }
+    public Long getId() {
+        return id;
+    }
+
+    public Equipment getEquipment() {
+        return equipment;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public WorkOrderStatus getStatus() {
+        return status;
+    }
+
     public void setStatus(WorkOrderStatus status) {
         this.status = status;
         this.updatedAt = LocalDateTime.now();
     }
-    public void touch() { this.updatedAt = LocalDateTime.now(); }
-    public WorkOrderPriority getPriority() { return priority; }
-    public LocalDateTime getCreatedAt() { return createdAt; }
-    public LocalDateTime getUpdatedAt() { return updatedAt; }
-    public List<WorkOrderEvent> getEvents() { return events; }
+
+    public void touch() {
+        this.updatedAt = LocalDateTime.now();
+    }
+
+    public WorkOrderPriority getPriority() {
+        return priority;
+    }
+
+    public LocalDateTime getCreatedAt() {
+        return createdAt;
+    }
+
+    public LocalDateTime getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public List<WorkOrderEvent> getEvents() {
+        return events;
+    }
+
+    public LocalDate getPlannedDate() {
+        return plannedDate;
+    }
 }

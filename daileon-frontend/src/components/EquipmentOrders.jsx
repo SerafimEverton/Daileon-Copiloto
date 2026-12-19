@@ -41,7 +41,7 @@ export default function EquipmentOrders() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [equipmentForm, setEquipmentForm] = useState({ assetTag: '', name: '', manufacturer: '', model: '', serialNumber: '', location: '' })
-  const [orderForm, setOrderForm] = useState({ equipmentId: '', title: '', description: '', priority: 'NORMAL' })
+  const [orderForm, setOrderForm] = useState({ equipmentId: '', title: '', description: '', priority: 'NORMAL', plannedDate: '' })
   const [observationNotes, setObservationNotes] = useState({})
   const [externalMaintenanceOpen, setExternalMaintenanceOpen] = useState({})
   const [externalMaintenanceLoading, setExternalMaintenanceLoading] = useState({})
@@ -80,8 +80,12 @@ export default function EquipmentOrders() {
     event.preventDefault()
     setBusy(true); setError(''); setNotice('')
     try {
-      await createWorkOrder({ ...orderForm, equipmentId: Number(orderForm.equipmentId) })
-      setOrderForm(current => ({ ...current, title: '', description: '' }))
+      await createWorkOrder({
+        ...orderForm,
+        equipmentId: Number(orderForm.equipmentId),
+        plannedDate: orderForm.plannedDate || null
+      })
+      setOrderForm(current => ({ ...current, title: '', description: '', plannedDate: '' }))
       setNotice('Ordem de Serviço aberta.')
       setSection('orders')
       await refresh()
@@ -288,6 +292,15 @@ export default function EquipmentOrders() {
           <textarea style={{ ...field, minHeight: 100, resize: 'vertical' }} value={orderForm.description} required maxLength={2000}
             onChange={e => setOrderForm(current => ({ ...current, description: e.target.value }))} />
         </label>
+        <label style={{ display: 'block', color: '#cbd5e1', fontSize: 14 }}>
+          Data planejada (opcional)
+          <input
+            style={field}
+            type="date"
+            value={orderForm.plannedDate}
+            onChange={e => setOrderForm(current => ({ ...current, plannedDate: e.target.value }))}
+          />
+        </label>
         <label style={{ display: 'block', color: '#cbd5e1', fontSize: 14 }}>Prioridade
           <select style={field} value={orderForm.priority} onChange={e => setOrderForm(current => ({ ...current, priority: e.target.value }))}>
             {Object.entries(priorityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -300,15 +313,15 @@ export default function EquipmentOrders() {
       {section === 'orders' && <div>
         {orders.length === 0 ? <div style={{ ...card, color: '#cbd5e1' }}>Nenhuma OS ainda. Cadastre um equipamento e abra a primeira ordem.</div> : orders.map(order => (
           <article
-  key={order.id}
-  style={{
-    ...card,
-    marginBottom: 26,
-    border: '1px solid #334155',
-    borderLeft: '4px solid #3b82f6',
-    borderBottom: '2px solid #3b82f6'
-  }}
->
+            key={order.id}
+            style={{
+              ...card,
+              marginBottom: 26,
+              border: '1px solid #334155',
+              borderLeft: '4px solid #3b82f6',
+              borderBottom: '2px solid #3b82f6'
+            }}
+          >
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'start' }}>
               <strong>OS #{order.id}{order.title ? ` · ${order.title}` : ''} · {order.equipmentAssetTag}</strong>
               <span style={{ color: '#93c5fd', whiteSpace: 'nowrap' }}>{statusLabels[order.status]}</span>
@@ -317,6 +330,11 @@ export default function EquipmentOrders() {
             <p style={{ color: '#cbd5e1', whiteSpace: 'pre-wrap' }}>{order.description}</p>
             <div style={{ color: '#94a3b8', fontSize: 13 }}>Prioridade: {priorityLabels[order.priority]} · Aberta: {formatDate(order.createdAt)}</div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 8, marginTop: 12 }}>
+              {order.plannedDate && (
+                <div style={{ color: '#fbbf24', fontSize: 13, marginTop: 4 }}>
+                  Data planejada: {formatServiceDate(order.plannedDate)}
+                </div>
+              )}
               <label style={{ color: '#cbd5e1', fontSize: 14 }}>Observação independente do status
                 <input style={field} aria-label={`Observação independente do status da OS ${order.id}`} maxLength={500} placeholder="Escreva uma observação para o histórico" value={observationNotes[order.id] || ''}
                   onChange={e => setObservationNotes(current => ({ ...current, [order.id]: e.target.value }))} />
