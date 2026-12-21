@@ -30,3 +30,9 @@ export const addWorkOrderObservation = (id, note) => request(`/api/work-orders/$
 export const changeWorkOrderStatus = (id, status, note) => request(`/api/work-orders/${id}/status`, {
   method: 'PATCH', body: JSON.stringify({ status, note })
 })
+
+export const suggestWorkOrder = (description) =>
+  request('/api/work-orders/suggestions', {
+    method: 'POST',
+    body: JSON.stringify({ description })
+  })

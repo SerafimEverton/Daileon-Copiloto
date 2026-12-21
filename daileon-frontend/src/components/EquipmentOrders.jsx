@@ -8,7 +8,8 @@ import {
   listEquipment,
   getWorkOrderAgenda,
   listExternalMaintenances,
-  listWorkOrders
+  listWorkOrders,
+  suggestWorkOrder,
 } from '../services/workOrders'
 
 const statusLabels = {
@@ -51,7 +52,8 @@ export default function EquipmentOrders() {
   const [externalMaintenances, setExternalMaintenances] = useState({})
   const [externalMaintenanceForms, setExternalMaintenanceForms] = useState({})
   const [externalMaintenanceHistoryOpen, setExternalMaintenanceHistoryOpen] = useState({})
-
+  const [suggestionLoading, setSuggestionLoading] = useState(false)
+  const [aiSuggestion, setAiSuggestion] = useState(null)
 
   async function refresh() {
     setError('')
@@ -94,6 +96,28 @@ export default function EquipmentOrders() {
     finally { setBusy(false) }
   }
 
+  async function requestSuggestion() {
+    const description = orderForm.description.trim()
+
+    if (!description) {
+      setError('Digite uma descrição antes de pedir uma sugestão.')
+      return
+    }
+
+    setSuggestionLoading(true)
+    setError('')
+    setNotice('')
+
+    try {
+      const result = await suggestWorkOrder(description)
+      setAiSuggestion(result)
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setSuggestionLoading(false)
+    }
+  }
+
   async function submitOrder(event) {
     event.preventDefault()
     setBusy(true); setError(''); setNotice('')
@@ -104,6 +128,7 @@ export default function EquipmentOrders() {
         plannedDate: orderForm.plannedDate || null
       })
       setOrderForm(current => ({ ...current, title: '', description: '', plannedDate: '' }))
+      setAiSuggestion(null)
       setNotice('Ordem de Serviço aberta.')
       setSection('orders')
       await refresh()
@@ -457,9 +482,57 @@ export default function EquipmentOrders() {
             onChange={e => setOrderForm(current => ({ ...current, title: e.target.value }))} />
         </label>
         <label style={{ display: 'block', color: '#cbd5e1', fontSize: 14 }}>Descrição do problema / serviço *
-          <textarea style={{ ...field, minHeight: 100, resize: 'vertical' }} value={orderForm.description} required maxLength={2000}
-            onChange={e => setOrderForm(current => ({ ...current, description: e.target.value }))} />
+          <textarea style={{ ...field, minHeight: 100, resize: 'vertical' }} value={orderForm.description} required maxLength={2000} disabled={suggestionLoading}
+            onChange={e => {
+              setOrderForm(current => ({ ...current, description: e.target.value }))
+              setAiSuggestion(null)
+            }} />
         </label>
+        <button
+          type="button"
+          style={{ ...button, background: '#7c3aed', width: '100%', marginBottom: 12 }}
+          disabled={busy || suggestionLoading || !orderForm.description.trim()}
+          onClick={requestSuggestion}
+        >
+          {suggestionLoading ? 'Analisando descrição…' : 'Sugerir com IA'}
+        </button>
+
+        {aiSuggestion && (
+          <div style={{ ...card, background: '#172033', marginBottom: 14 }}>
+            <h4 style={{ marginTop: 0 }}>Sugestão da IA — revise antes de usar</h4>
+            <p style={{ color: '#e2e8f0', whiteSpace: 'pre-wrap' }}>
+              {aiSuggestion.suggestedDescription}
+            </p>
+            <p style={{ color: '#cbd5e1' }}>
+              Prioridade sugerida: {priorityLabels[aiSuggestion.suggestedPriority]}
+            </p>
+            <p style={{ color: '#94a3b8' }}>
+              Motivo: {aiSuggestion.reason}
+            </p>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                style={{ ...button, background: '#475569' }}
+                onClick={() => setOrderForm(current => ({
+                  ...current,
+                  description: aiSuggestion.suggestedDescription
+                }))}
+              >
+                Usar descrição sugerida
+              </button>
+              <button
+                type="button"
+                style={{ ...button, background: '#475569' }}
+                onClick={() => setOrderForm(current => ({
+                  ...current,
+                  priority: aiSuggestion.suggestedPriority
+                }))}
+              >
+                Usar prioridade sugerida
+              </button>
+            </div>
+          </div>
+        )}
         <label style={{ display: 'block', color: '#cbd5e1', fontSize: 14 }}>
           Data planejada (opcional)
           <input
@@ -475,7 +548,9 @@ export default function EquipmentOrders() {
           </select>
         </label>
         {!equipment.length && <p style={{ color: '#fbbf24' }}>Cadastre um equipamento antes de abrir a OS.</p>}
-        <button style={{ ...button, width: '100%' }} disabled={busy || !equipment.length}>Abrir OS</button>
+        <button style={{ ...button, width: '100%' }} disabled={busy || suggestionLoading || !equipment.length}>
+          Abrir OS
+        </button>
       </form>}
 
       {section === 'orders' && <div>
