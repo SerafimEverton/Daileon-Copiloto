@@ -168,6 +168,94 @@ export default function EquipmentOrders() {
     }
   }
 
+  async function exportWorkOrderMarkdown(order) {
+    setError('')
+    setNotice('')
+
+    try {
+      const maintenances = await listExternalMaintenances(order.id)
+      const yaml = value => JSON.stringify(value ?? '')
+      const inline = value => String(value ?? '').replace(/\s+/g, ' ').trim()
+
+      const history = [...(order.events || [])]
+        .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
+        .map(event => {
+          const label = event.fromStatus && event.fromStatus === event.toStatus
+            ? 'Observação'
+            : `${event.fromStatus ? `${statusLabels[event.fromStatus]} → ` : ''}${statusLabels[event.toStatus] || event.toStatus}`
+
+          return `- ${formatDate(event.createdAt)} — ${label}${event.note ? `: ${inline(event.note)}` : ''}`
+        })
+
+      const maintenanceNotes = (maintenances || []).map(item => [
+        `### ${formatServiceDate(item.serviceDate)} — ${inline(item.providerName || 'Prestador não informado')}`,
+        '',
+        '**Serviço:**',
+        item.serviceDescription || '—',
+        '',
+        `**Peças:** ${item.partsDescription || 'Nenhuma peça descrita'}`
+      ].join('\n'))
+
+      const markdown = [
+        '---',
+        `daileon_id: ${order.id}`,
+        `title: ${yaml(order.title || `OS ${order.id}`)}`,
+        `equipment: ${yaml(order.equipmentName)}`,
+        `asset_tag: ${yaml(order.equipmentAssetTag)}`,
+        `status: ${order.status}`,
+        `priority: ${order.priority}`,
+        `planned_date: ${order.plannedDate ? yaml(order.plannedDate) : 'null'}`,
+        `created_at: ${yaml(order.createdAt)}`,
+        'tags: [daileon, ordem-de-servico]',
+        '---',
+        '',
+        `# OS ${order.id}${order.title ? ` — ${inline(order.title)}` : ''}`,
+        '',
+        '## Equipamento',
+        `- Nome: ${order.equipmentName || '—'}`,
+        `- Patrimônio: ${order.equipmentAssetTag || '—'}`,
+        '',
+        '## Descrição',
+        '',
+        order.description || '—',
+        '',
+        '## Status e prioridade',
+        `- Status: ${statusLabels[order.status] || order.status}`,
+        `- Prioridade: ${priorityLabels[order.priority] || order.priority}`,
+        `- Data planejada: ${formatServiceDate(order.plannedDate)}`,
+        '',
+        '## Histórico',
+        ...(history.length ? history : ['- Nenhum evento registrado.']),
+        '',
+        '## Manutenções externas',
+        '',
+        ...(maintenanceNotes.length ? maintenanceNotes : ['Nenhuma manutenção externa registrada.']),
+        ''
+      ].join('\n')
+
+      const slug = (order.title || order.equipmentName || 'ordem-servico')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '')
+
+      const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `daileon-os-${order.id}-${slug || 'ordem-servico'}.md`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+
+      setNotice(`Nota Markdown da OS #${order.id} exportada.`)
+    } catch (e) {
+      setError(`Não foi possível exportar a OS: ${e.message}`)
+    }
+  }
+
   function toggleExternalMaintenances(orderId) {
     const isOpen = Boolean(externalMaintenanceOpen[orderId])
 
@@ -586,6 +674,14 @@ export default function EquipmentOrders() {
                 Registrar observação na OS #{order.id}
               </button>
             </div>
+
+            <button
+              type="button"
+              style={{ ...button, background: '#0f766e', marginTop: 12, marginRight: 8 }}
+              onClick={() => exportWorkOrderMarkdown(order)}
+            >
+              Exportar nota Markdown
+            </button>
 
             <button
               type="button"
