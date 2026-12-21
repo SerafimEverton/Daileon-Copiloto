@@ -329,9 +329,30 @@ export default function EquipmentOrders() {
             <p style={{ color: '#cbd5e1' }}>Carregando agenda…</p>
           ) : (
             [
-              { key: 'overdue', title: 'Atrasadas' },
-              { key: 'today', title: 'Para hoje' },
-              { key: 'upcoming', title: 'Próximas' }
+              {
+                key: 'overdue',
+                title: 'Atrasadas',
+                border: '#ef4444',
+                background: '#451a1a',
+                badge: '#dc2626',
+                label: 'ATRASADA'
+              },
+              {
+                key: 'today',
+                title: 'Para hoje',
+                border: '#f59e0b',
+                background: '#422006',
+                badge: '#d97706',
+                label: 'PARA HOJE'
+              },
+              {
+                key: 'upcoming',
+                title: 'Próximas',
+                border: '#22c55e',
+                background: '#052e16',
+                badge: '#16a34a',
+                label: 'PRÓXIMA'
+              }
             ].map(group => (
               <section key={group.key} style={{ marginTop: 16 }}>
                 <h4 style={{ marginBottom: 8 }}>
@@ -345,21 +366,51 @@ export default function EquipmentOrders() {
                     <article
                       key={order.id}
                       style={{
-                        borderTop: '1px solid #475569',
-                        paddingTop: 10,
+                        border: `1px solid ${group.border}`,
+                        borderLeft: `5px solid ${group.border}`,
+                        background: group.background,
+                        borderRadius: 8,
+                        padding: 12,
                         marginTop: 10
                       }}
                     >
-                      <strong>
-                        OS #{order.id}{order.title ? ` · ${order.title}` : ''}
-                      </strong>
-                      <div style={{ marginTop: 4 }}>{order.equipmentName}</div>
-                      <div style={{ color: '#94a3b8', fontSize: 13, marginTop: 4 }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 10,
+                          flexWrap: 'wrap'
+                        }}
+                      >
+                        <strong>
+                          OS #{order.id}{order.title ? ` · ${order.title}` : ''}
+                        </strong>
+
+                        <span
+                          style={{
+                            background: group.badge,
+                            color: '#fff',
+                            borderRadius: 999,
+                            padding: '4px 9px',
+                            fontSize: 11,
+                            fontWeight: 700,
+                            letterSpacing: 0.4
+                          }}
+                        >
+                          {group.label}
+                        </span>
+                      </div>
+
+                      <div style={{ marginTop: 8 }}>{order.equipmentName}</div>
+
+                      <div style={{ color: '#cbd5e1', fontSize: 13, marginTop: 6 }}>
                         Data planejada: {formatServiceDate(order.plannedDate)}
                         {' · '}Status: {statusLabels[order.status]}
                         {' · '}Prioridade: {priorityLabels[order.priority]}
                       </div>
-                      <p style={{ color: '#cbd5e1', whiteSpace: 'pre-wrap' }}>
+
+                      <p style={{ color: '#e2e8f0', whiteSpace: 'pre-wrap' }}>
                         {order.description}
                       </p>
                     </article>
