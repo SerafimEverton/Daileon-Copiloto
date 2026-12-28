@@ -17,7 +17,11 @@ function App() {
   const [loading, setLoading] = useState(false)
   const [contracts, setContracts] = useState([])
   const [activeId, setActiveId] = useState(null)
-  const [tab, setTab] = useState('new')
+  const [tab, setTab] = useState(() =>
+    new URLSearchParams(window.location.search).get('tab') === 'maintenance'
+      ? 'maintenance'
+      : 'new'
+  )
 
   useEffect(() => {
     loadContracts()
@@ -34,7 +38,7 @@ function App() {
 
   async function handleCreateContract() {
     if (!request.trim() || !scope.trim()) return alert("Preencha todos os campos!")
-    
+
     setLoading(true)
     try {
       const contrato = await createContract(request, scope)
@@ -68,7 +72,7 @@ function App() {
   }
 
   return (
-    <div style={{ 
+    <div style={{
       minHeight: '100vh',
       background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
       color: '#f8fafc',
@@ -136,9 +140,9 @@ function App() {
 
       {/* Aba: Nova Tarefa */}
       {tab === 'new' && (
-        <div style={{ 
-          background: '#1e293b', 
-          borderRadius: '16px', 
+        <div style={{
+          background: '#1e293b',
+          borderRadius: '16px',
           padding: '20px',
           boxShadow: '0 4px 20px rgba(0,0,0,0.3)'
         }}>
@@ -208,8 +212,8 @@ function App() {
       {tab === 'history' && (
         <div>
           {contracts.length === 0 ? (
-            <div style={{ 
-              textAlign: 'center', 
+            <div style={{
+              textAlign: 'center',
               padding: '40px 20px',
               color: '#94a3b8'
             }}>
@@ -221,7 +225,7 @@ function App() {
               {contracts.map(contract => {
                 const status = statusConfig[contract.status] || { label: contract.status, emoji: '❓', color: '#94a3b8' }
                 const isExpanded = activeId === contract.id
-                
+
                 return (
                   <div key={contract.id} style={{
                     background: isExpanded ? '#243045' : '#1e293b',
@@ -232,7 +236,7 @@ function App() {
                   }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px' }}>
                       <span style={{ fontWeight: 600, fontSize: '15px' }}>#{contract.id}</span>
-                      <span style={{ 
+                      <span style={{
                         fontSize: '13px',
                         background: `${status.color}20`,
                         color: status.color,
@@ -242,18 +246,18 @@ function App() {
                         {status.emoji} {status.label}
                       </span>
                     </div>
-                    
-                    <p style={{ 
-                      fontSize: '14px', 
+
+                    <p style={{
+                      fontSize: '14px',
                       color: '#e2e8f0',
                       margin: '0 0 8px 0',
                       lineHeight: '1.4'
                     }}>
-                      {contract.userRequest.length > 60 
-                        ? contract.userRequest.substring(0, 60) + '...' 
+                      {contract.userRequest.length > 60
+                        ? contract.userRequest.substring(0, 60) + '...'
                         : contract.userRequest}
                     </p>
-                    
+
                     <p style={{ fontSize: '12px', color: '#64748b', margin: 0 }}>
                       📅 {formatDate(contract.createdAt)}
                     </p>
@@ -265,8 +269,8 @@ function App() {
                         borderTop: '1px solid #334155'
                       }}>
                         <h4 style={{ margin: '0 0 8px 0', fontSize: '14px', color: '#cbd5e1' }}>📊 Resultado:</h4>
-                        <pre style={{ 
-                          whiteSpace: 'pre-wrap', 
+                        <pre style={{
+                          whiteSpace: 'pre-wrap',
                           wordBreak: 'break-word',
                           fontSize: '13px',
                           color: '#94a3b8',
@@ -300,7 +304,7 @@ function App() {
                           🚀 Iniciar
                         </button>
                       )}
-                      
+
                       <button
                         onClick={() => setActiveId(isExpanded ? null : contract.id)}
                         style={{
@@ -315,7 +319,7 @@ function App() {
                       >
                         {isExpanded ? '🔼 Fechar' : '🔽 Detalhes'}
                       </button>
-                      
+
                       {contract.status === 'FINISHED' && (
                         <button
                           onClick={() => startTask(contract.id)}

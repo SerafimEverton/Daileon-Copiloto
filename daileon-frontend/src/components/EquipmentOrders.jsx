@@ -11,6 +11,7 @@ import {
   listWorkOrders,
   suggestWorkOrder,
 } from '../services/workOrders'
+import { QRCodeSVG } from 'qrcode.react'
 
 const statusLabels = {
   OPEN: 'Aberta',
@@ -35,8 +36,27 @@ function formatDate(value) {
   return value ? new Date(value).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—'
 }
 
+function equipmentUrl(equipmentId) {
+  const url = new URL(window.location.href)
+  url.searchParams.set('tab', 'maintenance')
+  url.searchParams.set('section', 'equipment')
+  url.searchParams.set('equipmentId', equipmentId)
+  return url.toString()
+}
+
 export default function EquipmentOrders() {
-  const [section, setSection] = useState('orders')
+  const [section, setSection] = useState(() =>
+    new URLSearchParams(window.location.search).get('section') === 'equipment'
+      ? 'equipment'
+      : 'orders'
+  )
+  const [selectedEquipmentId] = useState(() =>
+    new URLSearchParams(window.location.search).get('equipmentId') || ''
+  )
+
+  const [selectedWorkOrderId, setSelectedWorkOrderId] = useState(() =>
+    new URLSearchParams(window.location.search).get('workOrderId') || ''
+  )
   const [equipment, setEquipment] = useState([])
   const [orders, setOrders] = useState([])
   const [agenda, setAgenda] = useState({ overdue: [], today: [], upcoming: [] })
@@ -83,6 +103,22 @@ export default function EquipmentOrders() {
     refresh()
     loadAgenda()
   }, [])
+
+  useEffect(() => {
+    if (section !== 'equipment' || !selectedEquipmentId || !equipment.length) return
+
+    document
+      .getElementById(`equipment-${selectedEquipmentId}`)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [equipment, section, selectedEquipmentId])
+
+  useEffect(() => {
+    if (section !== 'orders' || !selectedWorkOrderId || !orders.length) return
+
+    document
+      .getElementById(`work-order-${selectedWorkOrderId}`)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [orders, section, selectedWorkOrderId])
 
   async function submitEquipment(event) {
     event.preventDefault()
@@ -548,10 +584,68 @@ export default function EquipmentOrders() {
 
       {section === 'equipment' && <div>
         {equipment.length === 0 ? <div style={{ ...card, color: '#cbd5e1' }}>Nenhum equipamento cadastrado. Use “Cadastrar equipamento” para começar.</div> : equipment.map(item => (
-          <article key={item.id} style={card}>
-            <strong>{item.name}</strong><div style={{ color: '#93c5fd', marginTop: 4 }}>Patrimônio: {item.assetTag}</div>
-            <div style={{ color: '#cbd5e1', marginTop: 6 }}>{[item.manufacturer, item.model, item.serialNumber].filter(Boolean).join(' · ') || 'Sem detalhes técnicos'}</div>
-            <div style={{ color: '#94a3b8', marginTop: 4 }}>Local: {item.location || 'Não informado'} · Cadastro: {formatDate(item.createdAt)}</div>
+          <article
+            key={item.id}
+            id={`equipment-${item.id}`}
+            style={{
+              ...card,
+              ...(String(item.id) === selectedEquipmentId
+                ? { border: '2px solid #22c55e', background: '#14532d' }
+                : {})
+            }}
+          >
+
+            <strong>{item.name}</strong>
+            <div style={{ color: '#93c5fd', marginTop: 4 }}>
+              Patrimônio: {item.assetTag}
+            </div>
+            <div style={{ color: '#cbd5e1', marginTop: 6 }}>
+              {[item.manufacturer, item.model, item.serialNumber].filter(Boolean).join(' · ') || 'Sem detalhes técnicos'}
+            </div>
+            <div style={{ color: '#94a3b8', marginTop: 4 }}>
+              Local: {item.location || 'Não informado'} · Cadastro: {formatDate(item.createdAt)}
+            </div>
+
+            {orders.filter(order => String(order.equipmentId) === String(item.id)).length > 0 ? (
+              <div style={{ ...card, background: '#172033', marginTop: 12 }}>
+                <strong>Ordens de Serviço deste equipamento</strong>
+
+                {orders
+                  .filter(order => String(order.equipmentId) === String(item.id))
+                  .map(order => (
+                    <div key={order.id} style={{ borderTop: '1px solid #475569', marginTop: 10, paddingTop: 10 }}>
+                      <div>
+                        OS #{order.id}{order.title ? ` — ${order.title}` : ''}
+                        {' · '}{statusLabels[order.status] || order.status}
+                      </div>
+
+                      <button
+                        type="button"
+                        style={{ ...button, marginTop: 8 }}
+                        onClick={() => {
+                          setSelectedWorkOrderId(String(order.id))
+                          setSection('orders')
+                        }}
+                      >
+                        Abrir OS #{order.id}
+                      </button>
+                    </div>
+                  ))}
+              </div>
+            ) : (
+              <p style={{ color: '#94a3b8' }}>Nenhuma OS vinculada a este equipamento.</p>
+            )}
+
+            <div style={{ ...card, textAlign: 'center', background: '#0f172a', marginTop: 12 }}>
+              <p style={{ color: '#cbd5e1', marginTop: 0 }}>Aponte a câmera para abrir este equipamento</p>
+              <QRCodeSVG
+                value={equipmentUrl(item.id)}
+                size={180}
+                level="M"
+                includeMargin
+                title={`QR Code do equipamento ${item.name}`}
+              />
+            </div>
           </article>
         ))}
       </div>}
@@ -645,12 +739,16 @@ export default function EquipmentOrders() {
         {orders.length === 0 ? <div style={{ ...card, color: '#cbd5e1' }}>Nenhuma OS ainda. Cadastre um equipamento e abra a primeira ordem.</div> : orders.map(order => (
           <article
             key={order.id}
+            id={`work-order-${order.id}`}
             style={{
               ...card,
               marginBottom: 26,
               border: '1px solid #334155',
               borderLeft: '4px solid #3b82f6',
-              borderBottom: '2px solid #3b82f6'
+              borderBottom: '2px solid #3b82f6',
+              ...(String(order.id) === selectedWorkOrderId
+                ? { outline: '3px solid #22c55e', scrollMarginTop: 16 }
+                : {})
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'start' }}>
