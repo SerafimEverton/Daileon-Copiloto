@@ -11,6 +11,7 @@ import java.util.List;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Comparator;
+import java.util.UUID;
 
 @Service
 @Transactional
@@ -24,6 +25,17 @@ public class WorkOrderService {
     }
 
     public WorkOrderResponse create(WorkOrderCreateRequest request) {
+        return create(request, null);
+    }
+
+    public WorkOrderResponse create(WorkOrderCreateRequest request, UUID clientRequestId) {
+        if (clientRequestId != null) {
+            var existing = workOrders.findByClientRequestId(clientRequestId);
+            if (existing.isPresent()) {
+                return toResponse(existing.get());
+            }
+        }
+
         Equipment equipment = equipmentService.findEquipment(request.equipmentId());
         String title = request.title() == null || request.title().isBlank()
                 ? null
@@ -34,7 +46,8 @@ public class WorkOrderService {
                 title,
                 request.description().trim(),
                 request.priority() == null ? WorkOrderPriority.NORMAL : request.priority(),
-                request.plannedDate());
+                request.plannedDate(),
+                clientRequestId);
 
         order.addEvent(new WorkOrderEvent(null, WorkOrderStatus.OPEN, "OS aberta"));
         return toResponse(workOrders.save(order));

@@ -22,8 +22,11 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.stream.Stream;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
@@ -114,6 +117,21 @@ class WorkOrderServiceTest {
         assertEquals(409, exception.getStatusCode().value());
         assertEquals(WorkOrderStatus.OPEN, order.getStatus());
         assertEquals(1, order.getEvents().size());
+    }
+
+    @Test
+    void returnsExistingWorkOrderWhenIdempotencyKeyIsRepeated() {
+        UUID requestId = UUID.randomUUID();
+        WorkOrder existing = existingOrder(WorkOrderStatus.OPEN);
+        when(workOrders.findByClientRequestId(requestId)).thenReturn(Optional.of(existing));
+
+        WorkOrderResponse response = service.create(
+                new WorkOrderCreateRequest(
+                        1L, "Manutenção", "Verificar equipamento", WorkOrderPriority.NORMAL),
+                requestId);
+
+        assertEquals(42L, response.id());
+        verify(workOrders, never()).save(any(WorkOrder.class));
     }
 
     private WorkOrder existingOrder(WorkOrderStatus status) {

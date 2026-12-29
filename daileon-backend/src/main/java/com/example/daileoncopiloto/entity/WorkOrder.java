@@ -5,6 +5,7 @@ import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 @Entity
 @Table(name = "work_order")
@@ -12,6 +13,9 @@ public class WorkOrder {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(name = "client_request_id", unique = true, updatable = false)
+    private UUID clientRequestId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "equipment_id", nullable = false)
@@ -65,6 +69,17 @@ public class WorkOrder {
         this.plannedDate = plannedDate;
     }
 
+    public WorkOrder(
+            Equipment equipment,
+            String title,
+            String description,
+            WorkOrderPriority priority,
+            LocalDate plannedDate,
+            UUID clientRequestId) {
+        this(equipment, title, description, priority, plannedDate);
+        this.clientRequestId = clientRequestId;
+    }
+
     public void addEvent(WorkOrderEvent event) {
         events.add(event);
         event.setWorkOrder(this);
@@ -109,6 +124,10 @@ public class WorkOrder {
 
     public void touch() {
         this.updatedAt = LocalDateTime.now();
+    }
+
+    public UUID getClientRequestId() {
+        return clientRequestId;
     }
 
     public WorkOrderPriority getPriority() {

@@ -12,6 +12,12 @@ import {
   suggestWorkOrder,
 } from '../services/workOrders'
 import { QRCodeSVG } from 'qrcode.react'
+import {
+  loadDrafts,
+  loadSnapshot,
+  saveDraft,
+  saveSnapshot
+} from '../services/offlineStore'
 
 const statusLabels = {
   OPEN: 'Aberta',
@@ -59,6 +65,8 @@ export default function EquipmentOrders() {
   )
   const [equipment, setEquipment] = useState([])
   const [orders, setOrders] = useState([])
+  const [drafts, setDrafts] = useState([])
+  const [isOnline, setIsOnline] = useState(navigator.onLine)
   const [agenda, setAgenda] = useState({ overdue: [], today: [], upcoming: [] })
   const [agendaLoading, setAgendaLoading] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -77,31 +85,127 @@ export default function EquipmentOrders() {
 
   async function refresh() {
     setError('')
+    let cachedSnapshot = null
+
     try {
-      const [equipmentData, ordersData] = await Promise.all([listEquipment(), listWorkOrders()])
+      cachedSnapshot = await loadSnapshot()
+    } catch {
+      // O cache local indisponível não deve impedir o uso online.
+    }
+
+    try {
+      const [equipmentData, ordersData] = await Promise.all([
+        listEquipment(),
+        listWorkOrders()
+      ])
+
       setEquipment(equipmentData)
       setOrders(ordersData)
-      setOrderForm(current => ({ ...current, equipmentId: current.equipmentId || (equipmentData[0]?.id ? String(equipmentData[0].id) : '') }))
+      setOrderForm(current => ({
+        ...current,
+        equipmentId: current.equipmentId || (equipmentData[0]?.id ? String(equipmentData[0].id) : '')
+      }))
+
+      try {
+        await saveSnapshot({
+          equipment: equipmentData,
+          orders: ordersData,
+          agenda: cachedSnapshot?.agenda || { overdue: [], today: [], upcoming: [] }
+        })
+      } catch {
+        // Falha ao guardar o cache não deve ocultar os dados recebidos da API.
+      }
     } catch (e) {
-      setError(e.message)
+      if (cachedSnapshot) {
+        const equipmentData = cachedSnapshot.equipment || []
+        setEquipment(equipmentData)
+        setOrders(cachedSnapshot.orders || [])
+        setAgenda(cachedSnapshot.agenda || { overdue: [], today: [], upcoming: [] })
+        setOrderForm(current => ({
+          ...current,
+          equipmentId: current.equipmentId || (equipmentData[0]?.id ? String(equipmentData[0].id) : '')
+        }))
+        setNotice('Sem conexão: exibindo equipamentos e OS salvos neste aparelho.')
+      } else {
+        setError(e.message)
+      }
     }
   }
 
   async function loadAgenda() {
     setAgendaLoading(true)
     setError('')
+
     try {
-      setAgenda(await getWorkOrderAgenda())
+      const agendaData = await getWorkOrderAgenda()
+      setAgenda(agendaData)
+
+      try {
+        const snapshot = await loadSnapshot()
+        await saveSnapshot({
+          equipment: snapshot?.equipment || [],
+          orders: snapshot?.orders || [],
+          agenda: agendaData
+        })
+      } catch {
+        // A agenda recebida da API continua utilizável se o cache falhar.
+      }
     } catch (e) {
-      setError(e.message)
+      try {
+        const snapshot = await loadSnapshot()
+
+        if (snapshot?.agenda) {
+          setAgenda(snapshot.agenda)
+          setNotice('Sem conexão: exibindo a agenda salva neste aparelho.')
+        } else {
+          setError(e.message)
+        }
+      } catch {
+        setError(e.message)
+      }
     } finally {
       setAgendaLoading(false)
     }
   }
 
   useEffect(() => {
-    refresh()
-    loadAgenda()
+    async function initialize() {
+      await refresh()
+      await loadAgenda()
+    }
+
+    initialize()
+  }, [])
+
+  useEffect(() => {
+    let active = true
+
+    async function restoreDrafts() {
+      try {
+        const savedDrafts = await loadDrafts()
+        if (active) setDrafts(savedDrafts)
+      } catch {
+        if (active) setError('Não foi possível carregar os rascunhos salvos neste aparelho.')
+      }
+    }
+
+    function handleOnline() {
+      setIsOnline(true)
+    }
+
+    function handleOffline() {
+      setIsOnline(false)
+    }
+
+    restoreDrafts()
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('offline', handleOffline)
+
+    return () => {
+      active = false
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('offline', handleOffline)
+    }
   }, [])
 
   useEffect(() => {
@@ -156,21 +260,88 @@ export default function EquipmentOrders() {
 
   async function submitOrder(event) {
     event.preventDefault()
-    setBusy(true); setError(''); setNotice('')
+    setBusy(true)
+    setError('')
+    setNotice('')
+
+    const clientRequestId = crypto.randomUUID()
+    const payload = {
+      ...orderForm,
+      equipmentId: Number(orderForm.equipmentId),
+      plannedDate: orderForm.plannedDate || null
+    }
+
+    const selectedEquipment = equipment.find(
+      item => String(item.id) === String(payload.equipmentId)
+    )
+
+    const createdAt = new Date().toISOString()
+    const localOrder = {
+      ...payload,
+      id: `local-${clientRequestId}`,
+      equipmentId: payload.equipmentId,
+      equipmentAssetTag: selectedEquipment?.assetTag || '',
+      equipmentName: selectedEquipment?.name || '',
+      status: 'OPEN',
+      priority: payload.priority || 'NORMAL',
+      createdAt,
+      updatedAt: createdAt,
+      events: [{
+        id: `local-event-${clientRequestId}`,
+        fromStatus: null,
+        toStatus: 'OPEN',
+        note: 'OS aberta',
+        createdAt
+      }],
+      pendingSync: true
+    }
+
     try {
-      await createWorkOrder({
-        ...orderForm,
-        equipmentId: Number(orderForm.equipmentId),
-        plannedDate: orderForm.plannedDate || null
-      })
-      setOrderForm(current => ({ ...current, title: '', description: '', plannedDate: '' }))
-      setAiSuggestion(null)
+      if (!isOnline) {
+        throw new Error('Sem conexão; o rascunho será salvo neste aparelho.')
+      }
+
+      await createWorkOrder(payload, clientRequestId)
+
       setNotice('Ordem de Serviço aberta.')
-      setSection('orders')
+    } catch (sendError) {
+      const draft = {
+        clientRequestId,
+        payload,
+        order: localOrder,
+        createdAt
+      }
+
+      try {
+        await saveDraft(draft)
+        setDrafts(current => [...current, draft])
+        setNotice(
+          isOnline
+            ? 'Não foi possível confirmar o envio. A OS foi guardada neste aparelho para sincronização.'
+            : 'Sem conexão: a OS foi guardada neste aparelho para sincronização.'
+        )
+      } catch {
+        setError(`Não foi possível enviar nem guardar a OS neste aparelho: ${sendError.message}`)
+        setBusy(false)
+        return
+      }
+    }
+
+    setOrderForm(current => ({
+      ...current,
+      title: '',
+      description: '',
+      plannedDate: ''
+    }))
+    setAiSuggestion(null)
+    setSection('orders')
+
+    if (isOnline) {
       await refresh()
       await loadAgenda()
-    } catch (e) { setError(e.message) }
-    finally { setBusy(false) }
+    }
+
+    setBusy(false)
   }
 
   async function updateStatus(order, status) {
@@ -446,7 +617,7 @@ export default function EquipmentOrders() {
       )}
       <nav style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
         {[
-          ['orders', `OS (${orders.length})`],
+          ['orders', `OS (${orders.length + drafts.length})`],
           ['agenda', 'Agenda'],
           ['newOrder', 'Abrir OS'],
           ['equipment', `Equipamentos (${equipment.length})`],
@@ -736,7 +907,42 @@ export default function EquipmentOrders() {
       </form>}
 
       {section === 'orders' && <div>
-        {orders.length === 0 ? <div style={{ ...card, color: '#cbd5e1' }}>Nenhuma OS ainda. Cadastre um equipamento e abra a primeira ordem.</div> : orders.map(order => (
+        {drafts.length > 0 && (
+          <div style={card}>
+            <h3 style={{ marginTop: 0 }}>
+              Aguardando sincronização ({drafts.length})
+            </h3>
+
+            {drafts.map(draft => {
+              const order = draft.order
+
+              return (
+                <article
+                  key={draft.clientRequestId}
+                  style={{
+                    ...card,
+                    border: '1px solid #f59e0b',
+                    marginBottom: 10
+                  }}
+                >
+                  <strong>
+                    {order.title || 'Ordem de Serviço'} · {order.equipmentAssetTag}
+                  </strong>
+                  <div style={{ marginTop: 6 }}>
+                    {order.equipmentName}
+                  </div>
+                  <p style={{ color: '#cbd5e1', whiteSpace: 'pre-wrap' }}>
+                    {order.description}
+                  </p>
+                  <div style={{ color: '#fbbf24', fontSize: 13 }}>
+                    Rascunho local — ainda não registrado no servidor
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        )}
+        {orders.length === 0 && drafts.length === 0 ? <div style={{ ...card, color: '#cbd5e1' }}>Nenhuma OS ainda. Cadastre um equipamento e abra a primeira ordem.</div> : orders.map(order => (
           <article
             key={order.id}
             id={`work-order-${order.id}`}

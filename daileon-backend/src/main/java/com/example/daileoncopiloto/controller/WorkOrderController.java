@@ -63,6 +63,7 @@ import com.example.daileoncopiloto.service.WorkOrderService;
 import com.example.daileoncopiloto.service.WorkOrderSuggestionService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
+import java.util.UUID;
 
 import java.util.List;
 
@@ -80,8 +81,10 @@ public class WorkOrderController {
     }
 
     @PostMapping
-    public WorkOrderResponse create(@Valid @RequestBody WorkOrderCreateRequest request) {
-        return service.create(request);
+    public WorkOrderResponse create(
+            @Valid @RequestBody WorkOrderCreateRequest request,
+            @RequestHeader(value = "Idempotency-Key", required = false) UUID clientRequestId) {
+        return service.create(request, clientRequestId);
     }
 
     @GetMapping
