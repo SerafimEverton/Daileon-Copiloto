@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   addWorkOrderObservation,
   changeWorkOrderStatus,
@@ -13,6 +13,7 @@ import {
 } from '../services/workOrders'
 import { QRCodeSVG } from 'qrcode.react'
 import {
+  deleteDraft,
   loadDrafts,
   loadSnapshot,
   saveDraft,
@@ -37,6 +38,7 @@ const allowedNext = {
 const card = { background: '#1e293b', borderRadius: 14, padding: 16, marginBottom: 14 }
 const field = { width: '100%', boxSizing: 'border-box', padding: 12, borderRadius: 8, border: '1px solid #475569', background: '#0f172a', color: '#f8fafc', fontSize: 16, margin: '6px 0 12px' }
 const button = { border: 0, borderRadius: 8, padding: '11px 14px', background: '#2563eb', color: 'white', fontWeight: 600, fontSize: 15, cursor: 'pointer' }
+
 
 function formatDate(value) {
   return value ? new Date(value).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—'
@@ -63,10 +65,12 @@ export default function EquipmentOrders() {
   const [selectedWorkOrderId, setSelectedWorkOrderId] = useState(() =>
     new URLSearchParams(window.location.search).get('workOrderId') || ''
   )
+
   const [equipment, setEquipment] = useState([])
   const [orders, setOrders] = useState([])
   const [drafts, setDrafts] = useState([])
   const [isOnline, setIsOnline] = useState(navigator.onLine)
+  const syncInProgress = useRef(false)
   const [agenda, setAgenda] = useState({ overdue: [], today: [], upcoming: [] })
   const [agendaLoading, setAgendaLoading] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -168,6 +172,46 @@ export default function EquipmentOrders() {
     }
   }
 
+  async function syncPendingDrafts() {
+    if (!navigator.onLine || syncInProgress.current) return
+
+    syncInProgress.current = true
+    let syncedCount = 0
+
+    try {
+      const pendingDrafts = await loadDrafts()
+
+      for (const draft of pendingDrafts) {
+        try {
+          await createWorkOrder(draft.payload, draft.clientRequestId)
+          await deleteDraft(draft.clientRequestId)
+
+          setDrafts(current =>
+            current.filter(item => item.clientRequestId !== draft.clientRequestId)
+          )
+          syncedCount += 1
+        } catch (e) {
+          setError(`A sincronização parou; ainda há rascunhos pendentes. ${e.message}`)
+          break
+        }
+      }
+
+      if (syncedCount > 0) {
+        await refresh()
+        await loadAgenda()
+        setNotice(
+          syncedCount === 1
+            ? '1 ordem de serviço foi sincronizada.'
+            : `${syncedCount} ordens de serviço foram sincronizadas.`
+        )
+      }
+    } catch (e) {
+      setError(`Não foi possível acessar os rascunhos locais: ${e.message}`)
+    } finally {
+      syncInProgress.current = false
+    }
+  }
+
   useEffect(() => {
     async function initialize() {
       await refresh()
@@ -183,7 +227,12 @@ export default function EquipmentOrders() {
     async function restoreDrafts() {
       try {
         const savedDrafts = await loadDrafts()
-        if (active) setDrafts(savedDrafts)
+        if (active) {
+          setDrafts(savedDrafts)
+          if (navigator.onLine && savedDrafts.length > 0) {
+            await syncPendingDrafts()
+          }
+        }
       } catch {
         if (active) setError('Não foi possível carregar os rascunhos salvos neste aparelho.')
       }
@@ -191,6 +240,7 @@ export default function EquipmentOrders() {
 
     function handleOnline() {
       setIsOnline(true)
+      syncPendingDrafts()
     }
 
     function handleOffline() {
