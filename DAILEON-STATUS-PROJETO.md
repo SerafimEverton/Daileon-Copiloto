@@ -6,7 +6,7 @@
 > **Responsável:** Everton (SerafimEverton)
 > **Data desta consolidação:** 31/12/2026
 > **Última atividade técnica registrada:** 31/12/2026
-> **Estado conhecido do repositório:** branch `main`; último commit confirmado: `0aa4cae` (`feat: support offline work order drafts`). As alterações de sincronização em `EquipmentOrders.jsx` e este guia continuam sem commit.
+> **Estado conhecido do repositório:** branch `main`; último commit confirmado: `9a929f3` (`feat: sincroniza rascunhos de OS ao voltar online`). A implementação da sincronização foi publicada; a atualização atual do diagrama está pendente de commit.
 
 ---
 
@@ -14,9 +14,9 @@
 
 O Daileon-Copiloto é uma aplicação web para apoiar o controle de equipamentos e ordens de serviço (OS), com histórico operacional, agenda de manutenção, manutenção externa, sugestões assistidas por IA, integração manual com Obsidian e identificação de equipamento por QR Code.
 
-As fases **1 a 6 (QR)** foram concluídas e publicadas, conforme o histórico disponível. A continuação da Fase 6, voltada a uso offline, está **em andamento**: há cache local, idempotência na criação de OS, armazenamento/exibição de rascunhos e sincronização automática. A sincronização automática foi implementada e testada manualmente com sucesso; o commit das alterações desta etapa está pendente.
+As fases **1 a 6 (QR)** foram concluídas e publicadas, conforme o histórico disponível. A continuação da Fase 6, voltada a uso offline, está implementada: há cache local, idempotência na criação de OS, armazenamento/exibição de rascunhos e sincronização automática, publicada em `9a929f3`.
 
-**Atenção ao retomar:** o teste manual de ficar offline e sincronizar ao reconectar funcionou. As alterações de sincronização em `EquipmentOrders.jsx` e este guia continuam sem commit; o próximo passo é revisar o conteúdo e o diff preparados.
+**Atenção ao retomar:** o teste manual de ficar offline e sincronizar ao reconectar funcionou. O próximo passo é concluir e publicar a atualização do diagrama principal; essa atualização do guia ainda está pendente de commit.
 
 ### Indicador de andamento
 
@@ -26,9 +26,8 @@ As fases **1 a 6 (QR)** foram concluídas e publicadas, conforme o histórico di
 | QR de equipamento (Fase 6) | Concluída e publicada (`1822c7b`) | QR atual usa URL temporária do Codespaces; não imprimir etiquetas definitivas |
 | Backend offline: idempotência | Implementada; 15 testes Maven passaram em 31/12/2026 | Verificar migração/coluna no ambiente de desenvolvimento |
 | Frontend offline: cache e rascunhos | Implementados; build passou em 31/12/2026 | Nenhuma validação pendente desta etapa |
-| Sincronização automática | Implementada e testada manualmente com sucesso em 31/12/2026 | Revisar o conteúdo e o diff preparados para o commit |
-| Commit da continuação offline | **Pendente** | Revisar o conteúdo e o diff preparados para o commit |
-| Diagrama do fluxo offline | Atualizado nesta revisão | Nenhuma |
+| Sincronização automática | Implementada, testada manualmente e publicada em `9a929f3` | Nenhuma validação pendente desta etapa |
+| Diagrama principal | Atualização pendente de commit | Concluir e publicar a atualização do diagrama |
 
 ---
 
@@ -55,8 +54,8 @@ timeline
     Fase 4 : Sugestões básicas com IA
     Fase 5 : Exportação Markdown para Obsidian
     Fase 6 : QR Code por equipamento — publicada em 1822c7b
-    Fase 6, continuação : Offline — idempotência, cache e rascunhos parciais
-    Próxima etapa : Revisar o conteúdo e o diff para o commit
+    Fase 6, continuação : Offline — idempotência, cache, rascunhos e sincronização publicada em 9a929f3
+    Próxima etapa : Concluir e publicar a atualização do diagrama principal
 ```
 
 > O diagrama mostra a ordem das fases, não datas de entrega. Datas individuais não foram inventadas porque não estão disponíveis no histórico consolidado.
@@ -76,14 +75,29 @@ timeline
 
 ```mermaid
 flowchart LR
-    U[Pessoa usuária] --> FE[Frontend React / Vite]
-    FE -->|REST /api| BE[Backend Spring Boot]
-    BE --> DB[(PostgreSQL no Neon)]
-    FE -->|Sugestão de texto; sem dados pessoais| AI[Gemini Free]
-    FE -->|Exporta arquivo Markdown| OBS[Vault Obsidian]
-    FE -->|Cache e rascunhos locais| IDB[(IndexedDB do navegador)]
-    FE -->|QR abre ficha do equipamento| QR[URL da aplicação]
-    QR --> FE
+
+subgraph Client["Frontend React / Vite"]
+    UI["Interface Daileon"]
+    Sync["Sincronizador de rascunhos"]
+    IDB[("IndexedDB: snapshots e drafts")]
+
+    UI -->|"Lê e salva cache e rascunhos"| IDB
+    IDB -->|"Rascunhos pendentes"| Sync
+    UI -->|"Inicialização online ou evento online"| Sync
+    Sync -->|"Sucesso: remove o rascunho"| IDB
+    Sync -->|"Falha: conserva o rascunho pendente"| IDB
+    Sync -->|"Atualiza OS e agenda após sucesso"| UI
+end
+
+User["Pessoa usuária"] --> UI
+UI -->|"Consultas e operações REST /api"| API["Backend Spring Boot"]
+Sync -->|"Reenvia OS com o mesmo Idempotency-Key (UUID)"| API
+API --> DB[("PostgreSQL no Neon")]
+API -->|"Confirmação da criação ou OS já existente"| Sync
+
+UI -->|"Sugestão de texto, sem dados pessoais"| Gemini["Gemini Free"]
+UI -->|"Exporta Markdown"| Obsidian["Vault Obsidian"]
+QR["QR do equipamento"] -->|"Abre a ficha pelo URL da aplicação"| UI
 ```
 
 ### Fluxo offline
@@ -113,7 +127,7 @@ flowchart TD
 
 ### Backend — idempotência
 
-Alterações registradas como feitas, ainda sem commit nesta etapa:
+Alterações registradas como parte da implementação offline:
 
 - `WorkOrder.java`: campo `clientRequestId` do tipo `UUID`, coluna `client_request_id` única e não atualizável; construtor compatível com o novo campo e getter.
 - `WorkOrderRepository.java`: busca por `clientRequestId`.
@@ -149,26 +163,21 @@ Alterações implementadas:
 
 ## 5. Próximas etapas — ordem recomendada
 
-### Etapa 1 — revisar o conteúdo e o diff preparados para o commit
+### Etapa 1 — concluir e publicar a atualização do diagrama
 
 ```bash
 git status -sb
 git --no-pager log -1 --oneline
-git diff --cached
+git diff --check
+git diff -- DAILEON-STATUS-PROJETO.md
 ```
 
-Conferir os arquivos e o conteúdo staged. Não incluir `Daileon-Observacoes-Independentes.patch` nem outros arquivos desconhecidos no commit.
+Revisar se o diagrama principal está dentro de cercas Mermaid e preparar somente a atualização do guia para commit. Não incluir `Daileon-Observacoes-Independentes.patch` nem outros arquivos desconhecidos.
 
-### Etapa 2 — concluir o commit
-
-Após a revisão do conteúdo e do diff, criar o commit descritivo apenas com os arquivos pertinentes. O patch independente não deve ser incluído.
-
-### Etapa 3 — preparação antes de uso real
+### Etapa 2 — preparação antes de uso real
 
 - Confirmar no backend e no ambiente `daileon-dev` a coluna `client_request_id` e a restrição única.
 - Não usar dados de pacientes nem segredos nos testes ou em solicitações à IA.
-
-### Etapa 6 — preparação antes de uso real
 
 Itens de segurança/operação já levantados e ainda não confirmados como resolvidos:
 
@@ -189,7 +198,8 @@ Itens de segurança/operação já levantados e ainda não confirmados como reso
 | `9ed1a10` | Fase 4 — recursos de sugestão por IA e DTOs/serviço associados |
 | `9ef8860` | Fase 5 — integração/exportação para Obsidian |
 | `1822c7b` | Fase 6 — QR Code do equipamento |
-| **Ainda sem hash** | Fase 6 (continuação) — sincronização offline; alterações desta etapa e guia sem commit |
+| `0aa4cae` | Fase 6 (continuação) — suporte a rascunhos offline |
+| `9a929f3` | Sincronização de rascunhos de OS ao voltar online |
 
 As fases 1 e 2 estão marcadas como concluídas, mas os hashes de seus commits não constam no resumo atual.
 
@@ -250,7 +260,8 @@ npm --prefix daileon-frontend run dev -- --host 0.0.0.0
 | Codespaces no celular retorna 401 | Persistente; o fluxo QR chegou a ser validado, mas o problema não foi resolvido | Não abrir as portas publicamente; tratar autenticação/relay separadamente |
 | Endpoint `/api/contracts` falha com `ERR_CONNECTION_REFUSED` / `Failed to fetch` | Não investigado; referido em `App.jsx` e `api.js` | Diagnosticar separadamente, sem misturar com a fila offline |
 | URL do QR | Codifica endereço temporário do Codespace | Não imprimir etiquetas definitivas ainda |
-| Sincronização offline | Implementada e testada manualmente; commit pendente | Revisar o conteúdo e o diff preparados para o commit |
+| Sincronização offline | Implementada, testada manualmente e publicada em `9a929f3` | Nenhuma validação pendente desta etapa |
+| Atualização do diagrama principal | Pendente de commit | Concluir e publicar a atualização do diagrama |
 | Dados IA | Gemini Free configurado | Não enviar dados pessoais/de pacientes |
 | Autenticação da API | Não implementada no estado registrado | Bloqueador para uso real, conforme risco e contexto operacional |
 | Backup/recuperação | Teste não confirmado | Realizar e documentar teste de restauração antes de uso real |
@@ -280,7 +291,7 @@ Ao receber a frase, a atualização deve:
 | Data | Resumo | Validação/resultado | Próximo ponto de retomada |
 |---|---|---|---|
 | 29/12/2026 | Continuação offline: backend com idempotência; frontend com cache, IndexedDB, restauração e renderização de rascunhos em revisão conversacional. | Backend: 15 testes passaram. Frontend build passou antes das alterações finais de drafts; build final pendente. Sem commit registrado. | Conferir `git status`, validar build/testes e implementar fila de sincronização. |
-| 31/12/2026 | Atualizado este guia e implementada em `EquipmentOrders.jsx` a sincronização automática de rascunhos, com tentativas ao abrir o app e ao reconectar; o mesmo UUID é reutilizado e o rascunho é removido após resposta bem-sucedida. | `git diff --check` passou; 15 testes Maven passaram; build do frontend passou; teste manual offline/reconexão funcionou. Commit das alterações desta etapa pendente. | Revisar o conteúdo e o diff preparados para o commit; manter `Daileon-Observacoes-Independentes.patch` fora dele. |
+| 31/12/2026 | Atualizado este guia e implementada em `EquipmentOrders.jsx` a sincronização automática de rascunhos, com tentativas ao abrir o app e ao reconectar; o mesmo UUID é reutilizado e o rascunho é removido após resposta bem-sucedida. Implementação publicada em `9a929f3`. | `git diff --check` passou; 15 testes Maven passaram; build do frontend passou; teste manual offline/reconexão funcionou. | Concluir e publicar a atualização do diagrama principal; manter `Daileon-Observacoes-Independentes.patch` fora do commit. |
 
 ---
 
@@ -290,7 +301,7 @@ Ao receber a frase, a atualização deve:
 - Branch registrada: `main`.
 - Banco Neon de desenvolvimento: branch `daileon-dev`, banco `neondb`, role `neondb_owner`. Não inserir aqui senhas nem strings de conexão.
 - A coluna nova `client_request_id` deve ser conferida em desenvolvimento; não assumir que já existe apenas porque a entidade Java foi alterada.
-- Um patch não rastreado chamado `Daileon-Observacoes-Independentes.patch` foi mencionado no histórico: **não incluí-lo no commit da continuação offline sem inspeção e autorização explícita**.
+- Um patch não rastreado chamado `Daileon-Observacoes-Independentes.patch` foi mencionado no histórico: **não incluí-lo no commit da atualização do diagrama sem inspeção e autorização explícita**.
 - QR já publicado: a ficha mostra equipamento, OS relacionadas e botão “Abrir OS #N”; o QR não abre diretamente uma OS específica.
 - O estado do projeto pode ter avançado depois de 31/12/2026. Sempre começar a retomada conferindo o repositório e comparar com este guia.
 
