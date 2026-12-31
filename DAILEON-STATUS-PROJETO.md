@@ -159,6 +159,14 @@ Alterações implementadas:
 
 **Observações técnicas:** `navigator.onLine` é um sinal aproximado de conectividade, não prova que o backend está acessível; o fluxo também deve lidar com falhas reais de requisição. A coluna `client_request_id` no Neon deve ser confirmada somente no ambiente `daileon-dev`; não executar mutações em `production`.
 
+### Política de conflitos aprovada em 31/12/2026
+
+- **Status da OS:** alterações somente online; não permitir mudança de status offline.
+- **Observações:** quando houver suporte offline, tratá-las como acréscimos independentes, cada um com UUID próprio. Na sincronização, preservar as observações existentes e evitar duplicatas; nunca substituir o texto já registrado.
+- **Conflito de status:** atualizar a OS com o estado do servidor e pedir à pessoa que decida novamente. Não aplicar automaticamente a regra “a última alteração vence”.
+
+A criação de OS offline permanece disponível conforme a implementação publicada em `9a929f3`. Esta política ainda precisa ser implementada para observações; por enquanto, elas e as mudanças de status devem permanecer online.
+
 ---
 
 ## 5. Próximas etapas — ordem recomendada
@@ -257,6 +265,7 @@ npm --prefix daileon-frontend run dev -- --host 0.0.0.0
 
 | Item | Situação registrada | Orientação ao retomar |
 |---|---|---|
+| Alterações offline de status e observações | Política definida, mas ainda não implementada | Manter ambas online; implementar observações como acréscimos independentes com UUID próprio |
 | Codespaces no celular retorna 401 | Persistente; o fluxo QR chegou a ser validado, mas o problema não foi resolvido | Não abrir as portas publicamente; tratar autenticação/relay separadamente |
 | Endpoint `/api/contracts` falha com `ERR_CONNECTION_REFUSED` / `Failed to fetch` | Não investigado; referido em `App.jsx` e `api.js` | Diagnosticar separadamente, sem misturar com a fila offline |
 | URL do QR | Codifica endereço temporário do Codespace | Não imprimir etiquetas definitivas ainda |
@@ -291,7 +300,7 @@ Ao receber a frase, a atualização deve:
 | Data | Resumo | Validação/resultado | Próximo ponto de retomada |
 |---|---|---|---|
 | 29/12/2026 | Continuação offline: backend com idempotência; frontend com cache, IndexedDB, restauração e renderização de rascunhos em revisão conversacional. | Backend: 15 testes passaram. Frontend build passou antes das alterações finais de drafts; build final pendente. Sem commit registrado. | Conferir `git status`, validar build/testes e implementar fila de sincronização. |
-| 31/12/2026 | Atualizado este guia e implementada em `EquipmentOrders.jsx` a sincronização automática de rascunhos, com tentativas ao abrir o app e ao reconectar; o mesmo UUID é reutilizado e o rascunho é removido após resposta bem-sucedida. Implementação publicada em `9a929f3`. | `git diff --check` passou; 15 testes Maven passaram; build do frontend passou; teste manual offline/reconexão funcionou. | Concluir e publicar a atualização do diagrama principal; manter `Daileon-Observacoes-Independentes.patch` fora do commit. |
+| 31/12/2026 | Atualizado este guia e implementada em `EquipmentOrders.jsx` a sincronização automática de rascunhos, com tentativas ao abrir o app e ao reconectar; o mesmo UUID é reutilizado e o rascunho é removido após resposta bem-sucedida. Implementação publicada em `9a929f3`. A política de conflitos foi aprovada: mudanças de status continuam somente online. | `git diff --check` passou; 15 testes Maven passaram; build do frontend passou; teste manual offline/reconexão funcionou. | Implementar a política aprovada: manter mudanças de status online e sincronizar observações como acréscimos independentes; concluir e publicar a atualização do diagrama principal. Manter `Daileon-Observacoes-Independentes.patch` fora do commit. |
 
 ---
 
