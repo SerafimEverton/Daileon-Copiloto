@@ -14,9 +14,12 @@ import {
 import { QRCodeSVG } from 'qrcode.react'
 import {
   deleteDraft,
+  deleteObservationDraft,
   loadDrafts,
+  loadObservationDrafts,
   loadSnapshot,
   saveDraft,
+  saveObservationDraft,
   saveSnapshot
 } from '../services/offlineStore'
 
@@ -69,8 +72,10 @@ export default function EquipmentOrders() {
   const [equipment, setEquipment] = useState([])
   const [orders, setOrders] = useState([])
   const [drafts, setDrafts] = useState([])
+  const [observationDrafts, setObservationDrafts] = useState([])
   const [isOnline, setIsOnline] = useState(navigator.onLine)
   const syncInProgress = useRef(false)
+  const observationSyncInProgress = useRef(false)
   const [agenda, setAgenda] = useState({ overdue: [], today: [], upcoming: [] })
   const [agendaLoading, setAgendaLoading] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -212,6 +217,49 @@ export default function EquipmentOrders() {
     }
   }
 
+  async function syncPendingObservations() {
+    if (!navigator.onLine || observationSyncInProgress.current) return
+
+    observationSyncInProgress.current = true
+    let syncedCount = 0
+
+    try {
+      const pendingObservations = await loadObservationDrafts()
+
+      for (const draft of pendingObservations) {
+        try {
+          await addWorkOrderObservation(
+            draft.workOrderId,
+            draft.note,
+            draft.clientRequestId
+          )
+          await deleteObservationDraft(draft.clientRequestId)
+
+          setObservationDrafts(current =>
+            current.filter(item => item.clientRequestId !== draft.clientRequestId)
+          )
+          syncedCount += 1
+        } catch (e) {
+          setError(`A sincronização das observações parou; ainda há observações pendentes. ${e.message}`)
+          break
+        }
+      }
+
+      if (syncedCount > 0) {
+        await refresh()
+        setNotice(
+          syncedCount === 1
+            ? '1 observação foi sincronizada.'
+            : `${syncedCount} observações foram sincronizadas.`
+        )
+      }
+    } catch (e) {
+      setError(`Não foi possível acessar as observações pendentes neste aparelho: ${e.message}`)
+    } finally {
+      observationSyncInProgress.current = false
+    }
+  }
+
   useEffect(() => {
     async function initialize() {
       await refresh()
@@ -226,21 +274,36 @@ export default function EquipmentOrders() {
 
     async function restoreDrafts() {
       try {
-        const savedDrafts = await loadDrafts()
-        if (active) {
-          setDrafts(savedDrafts)
-          if (navigator.onLine && savedDrafts.length > 0) {
+        const [savedDrafts, savedObservationDrafts] = await Promise.all([
+          loadDrafts(),
+          loadObservationDrafts()
+        ])
+
+        if (!active) return
+
+        setDrafts(savedDrafts)
+        setObservationDrafts(savedObservationDrafts)
+
+        if (navigator.onLine) {
+          if (savedDrafts.length > 0) {
             await syncPendingDrafts()
+          }
+
+          if (savedObservationDrafts.length > 0) {
+            await syncPendingObservations()
           }
         }
       } catch {
-        if (active) setError('Não foi possível carregar os rascunhos salvos neste aparelho.')
+        if (active) {
+          setError('Não foi possível carregar os itens pendentes salvos neste aparelho.')
+        }
       }
     }
 
     function handleOnline() {
       setIsOnline(true)
       syncPendingDrafts()
+      syncPendingObservations()
     }
 
     function handleOffline() {
@@ -406,18 +469,47 @@ export default function EquipmentOrders() {
   }
 
   async function submitObservation(order) {
-    const note = observationNotes[order.id] || ''
-    if (!note.trim()) return
+    const note = (observationNotes[order.id] || '').trim()
+    if (!note) return
+
+    const draft = {
+      clientRequestId: crypto.randomUUID(),
+      workOrderId: order.id,
+      note,
+      createdAt: new Date().toISOString()
+    }
 
     setBusy(true)
     setError('')
     setNotice('')
 
     try {
-      await addWorkOrderObservation(order.id, note)
+      if (navigator.onLine) {
+        try {
+          await addWorkOrderObservation(
+            order.id,
+            note,
+            draft.clientRequestId
+          )
+
+          setObservationNotes(current => ({ ...current, [order.id]: '' }))
+          setNotice(`Observação registrada na OS #${order.id}; o status não foi alterado.`)
+          await refresh()
+          return
+        } catch (e) {
+          if (e.status && e.status < 500) {
+            throw e
+          }
+        }
+      }
+
+      await saveObservationDraft(draft)
+      setObservationDrafts(current => [
+        ...current.filter(item => item.clientRequestId !== draft.clientRequestId),
+        draft
+      ])
       setObservationNotes(current => ({ ...current, [order.id]: '' }))
-      setNotice(`Observação registrada na OS #${order.id}; o status não foi alterado.`)
-      await refresh()
+      setNotice(`Observação da OS #${order.id} salva neste aparelho e aguardando sincronização.`)
     } catch (e) {
       setError(e.message)
     } finally {
@@ -1028,6 +1120,27 @@ export default function EquipmentOrders() {
                 Registrar observação na OS #{order.id}
               </button>
             </div>
+
+            {observationDrafts
+              .filter(draft => String(draft.workOrderId) === String(order.id))
+              .map(draft => (
+                <div
+                  key={draft.clientRequestId}
+                  style={{
+                    ...card,
+                    border: '1px solid #f59e0b',
+                    marginTop: 10,
+                    marginBottom: 0
+                  }}
+                >
+                  <strong style={{ color: '#fbbf24' }}>
+                    Observação aguardando sincronização
+                  </strong>
+                  <p style={{ color: '#cbd5e1', whiteSpace: 'pre-wrap', marginBottom: 0 }}>
+                    {draft.note}
+                  </p>
+                </div>
+              ))}
 
             <button
               type="button"

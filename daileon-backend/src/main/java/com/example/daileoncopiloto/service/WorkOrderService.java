@@ -12,17 +12,23 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.UUID;
+import com.example.daileoncopiloto.repository.WorkOrderEventRepository;
 
 @Service
 @Transactional
 public class WorkOrderService {
     private final WorkOrderRepository workOrders;
+    private final WorkOrderEventRepository workOrderEvents;
     private final EquipmentService equipmentService;
 
-    public WorkOrderService(WorkOrderRepository workOrders, EquipmentService equipmentService) {
-        this.workOrders = workOrders;
-        this.equipmentService = equipmentService;
-    }
+    public WorkOrderService(
+        WorkOrderRepository workOrders,
+        EquipmentService equipmentService,
+        WorkOrderEventRepository workOrderEvents) {
+    this.workOrders = workOrders;
+    this.equipmentService = equipmentService;
+    this.workOrderEvents = workOrderEvents;
+}
 
     public WorkOrderResponse create(WorkOrderCreateRequest request) {
         return create(request, null);
@@ -107,16 +113,45 @@ public class WorkOrderService {
     }
 
     public WorkOrderResponse addObservation(Long id, String note) {
-        if (note == null || note.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A observação não pode ficar vazia.");
-        }
+    return addObservation(id, note, null);
+}
 
-        WorkOrder order = find(id);
-        WorkOrderStatus currentStatus = order.getStatus();
-        order.addEvent(new WorkOrderEvent(currentStatus, currentStatus, note.trim()));
-        order.touch();
-        return toResponse(workOrders.save(order));
+public WorkOrderResponse addObservation(Long id, String note, UUID clientRequestId) {
+    if (note == null || note.isBlank()) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A observação não pode ficar vazia.");
     }
+
+    String normalizedNote = note.trim();
+
+    if (clientRequestId != null) {
+        var existingEvent = workOrderEvents.findByClientRequestId(clientRequestId);
+
+        if (existingEvent.isPresent()) {
+            WorkOrderEvent event = existingEvent.get();
+
+            if (!id.equals(event.getWorkOrder().getId())
+                    || !normalizedNote.equals(event.getNote())) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "A chave de idempotência já foi usada em outra observação.");
+            }
+
+            return toResponse(event.getWorkOrder());
+        }
+    }
+
+    WorkOrder order = find(id);
+    WorkOrderStatus currentStatus = order.getStatus();
+
+    order.addEvent(new WorkOrderEvent(
+            currentStatus,
+            currentStatus,
+            normalizedNote,
+            clientRequestId));
+    order.touch();
+
+    return toResponse(workOrders.save(order));
+}
 
     private boolean isAllowed(WorkOrderStatus from, WorkOrderStatus to) {
         return switch (from) {

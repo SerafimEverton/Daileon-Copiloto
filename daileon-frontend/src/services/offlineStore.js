@@ -1,7 +1,8 @@
 const DB_NAME = 'daileon-offline'
-const DB_VERSION = 1
 const SNAPSHOTS = 'snapshots'
 const DRAFTS = 'drafts'
+const DB_VERSION = 2
+const OBSERVATION_DRAFTS = 'observationDrafts'
 
 let databasePromise
 
@@ -19,6 +20,10 @@ function openDatabase() {
 
         if (!database.objectStoreNames.contains(DRAFTS)) {
           database.createObjectStore(DRAFTS, { keyPath: 'clientRequestId' })
+        }
+
+        if (!database.objectStoreNames.contains(OBSERVATION_DRAFTS)) {
+          database.createObjectStore(OBSERVATION_DRAFTS, { keyPath: 'clientRequestId' })
         }
       }
 
@@ -95,5 +100,32 @@ export async function deleteDraft(clientRequestId) {
   const transaction = database.transaction(DRAFTS, 'readwrite')
 
   transaction.objectStore(DRAFTS).delete(clientRequestId)
+  await transactionFinished(transaction)
+}
+
+export async function saveObservationDraft(draft) {
+  const database = await openDatabase()
+  const transaction = database.transaction(OBSERVATION_DRAFTS, 'readwrite')
+
+  transaction.objectStore(OBSERVATION_DRAFTS).put(draft)
+  await transactionFinished(transaction)
+}
+
+export async function loadObservationDrafts() {
+  const database = await openDatabase()
+  const transaction = database.transaction(OBSERVATION_DRAFTS, 'readonly')
+  const drafts = await requestResult(
+    transaction.objectStore(OBSERVATION_DRAFTS).getAll()
+  )
+
+  await transactionFinished(transaction)
+  return drafts
+}
+
+export async function deleteObservationDraft(clientRequestId) {
+  const database = await openDatabase()
+  const transaction = database.transaction(OBSERVATION_DRAFTS, 'readwrite')
+
+  transaction.objectStore(OBSERVATION_DRAFTS).delete(clientRequestId)
   await transactionFinished(transaction)
 }

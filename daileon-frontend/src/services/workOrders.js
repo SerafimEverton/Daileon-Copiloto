@@ -6,9 +6,13 @@ async function request(path, options = {}) {
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }
   })
   const payload = await response.json().catch(() => null)
-  if (!response.ok) {
-    throw new Error(payload?.detail || payload?.message || `Falha na solicitação (${response.status})`)
-  }
+ if (!response.ok) {
+  const error = new Error(
+    payload?.detail || payload?.message || `Falha na solicitação (${response.status})`
+  )
+  error.status = response.status
+  throw error
+}
   return payload
 }
 
@@ -33,7 +37,12 @@ export const createWorkOrder = (data, idempotencyKey) =>
     body: JSON.stringify(data)
   })
 
-export const addWorkOrderObservation = (id, note) => request(`/api/work-orders/${id}/notes`, { method: 'POST', body: JSON.stringify({ note }) })
+export const addWorkOrderObservation = (id, note, idempotencyKey) =>
+  request(`/api/work-orders/${id}/notes`, {
+    method: 'POST',
+    headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {},
+    body: JSON.stringify({ note })
+  })
 export const changeWorkOrderStatus = (id, status, note) => request(`/api/work-orders/${id}/status`, {
   method: 'PATCH', body: JSON.stringify({ status, note })
 })

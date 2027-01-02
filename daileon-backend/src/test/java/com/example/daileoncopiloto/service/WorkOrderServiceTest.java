@@ -8,6 +8,7 @@ import com.example.daileoncopiloto.entity.WorkOrderEvent;
 import com.example.daileoncopiloto.entity.WorkOrderPriority;
 import com.example.daileoncopiloto.entity.WorkOrderStatus;
 import com.example.daileoncopiloto.repository.WorkOrderRepository;
+import com.example.daileoncopiloto.repository.WorkOrderEventRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -36,6 +37,9 @@ class WorkOrderServiceTest {
     private WorkOrderRepository workOrders;
 
     @Mock
+    private WorkOrderEventRepository workOrderEvents;
+
+    @Mock
     private EquipmentService equipmentService;
 
     @InjectMocks
@@ -60,6 +64,30 @@ class WorkOrderServiceTest {
         assertEquals(WorkOrderStatus.OPEN, response.events().get(0).toStatus());
         assertEquals("OS aberta", response.events().get(0).note());
     }
+
+    @Test
+void returnsExistingObservationWhenIdempotencyKeyIsRepeated() {
+    UUID requestId = UUID.randomUUID();
+    WorkOrder order = existingOrder(WorkOrderStatus.OPEN);
+    WorkOrderEvent event = new WorkOrderEvent(
+            WorkOrderStatus.OPEN,
+            WorkOrderStatus.OPEN,
+            "Vibração observada",
+            requestId);
+    order.addEvent(event);
+
+    when(workOrderEvents.findByClientRequestId(requestId)).thenReturn(Optional.of(event));
+
+    WorkOrderResponse response = service.addObservation(
+            42L,
+            "  Vibração observada  ",
+            requestId);
+
+    assertEquals(42L, response.id());
+    assertEquals(2, response.events().size());
+    verify(workOrders, never()).save(any(WorkOrder.class));
+    verify(workOrders, never()).findById(42L);
+}
 
     @Test
     void createsWorkOrderWithoutTitleWhenTitleIsBlank() {
